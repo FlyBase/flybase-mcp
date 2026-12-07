@@ -243,6 +243,25 @@ async fn metrics_count_tool_calls() {
     call(&c, "list_species", json!({})).await;
     let _ = call_raw(&c, "nonexistent_tool_for_metrics", json!({})).await;
     let _ = call_raw(&c, "list_species", json!({"limt": 10})).await;
+    let _ = call_raw(&c, "get_term", json!({})).await;
+    let _ = call_raw(
+        &c,
+        "search_homologs",
+        json!({"query": "SECRET_GENE_99", "input_species": "Dmel", "output_species": "SECRET_SP_99"}),
+    )
+    .await;
+    let _ = call_raw(
+        &c,
+        "get_report",
+        json!({"id": "FBgn0003996", "sections": ["not_a_real_section_SECRET"]}),
+    )
+    .await;
+    let _ = call_raw(
+        &c,
+        "cytosearch",
+        json!({"location": "3C7", "band_source": "website"}),
+    )
+    .await;
     let not_found = reqwest::get(format!("{}/no-such-route", base()))
         .await
         .unwrap();
@@ -287,6 +306,51 @@ async fn metrics_count_tool_calls() {
                 && l.contains("kind=\"invalid_params\"")
                 && l.contains("tool=\"list_species\"")),
         "{body}"
+    );
+    assert!(
+        body.lines()
+            .any(|l| l.starts_with("flybase_mcp_invalid_params_total{")
+                && l.contains("tool=\"list_species\"")
+                && l.contains("reason=\"unknown_field\"")
+                && l.contains("arg=\"unknown\"")),
+        "{body}"
+    );
+    assert!(
+        body.lines()
+            .any(|l| l.starts_with("flybase_mcp_invalid_params_total{")
+                && l.contains("tool=\"get_term\"")
+                && l.contains("reason=\"missing_field\"")
+                && l.contains("arg=\"term_id\"")),
+        "{body}"
+    );
+    assert!(
+        body.lines()
+            .any(|l| l.starts_with("flybase_mcp_invalid_params_total{")
+                && l.contains("tool=\"search_homologs\"")
+                && l.contains("reason=\"wrong_type\"")
+                && l.contains("arg=\"unknown\"")),
+        "{body}"
+    );
+    assert!(
+        body.lines()
+            .any(|l| l.starts_with("flybase_mcp_invalid_input_total{")
+                && l.contains("tool=\"get_report\"")
+                && l.contains("arg=\"sections\"")),
+        "{body}"
+    );
+    assert!(
+        body.lines()
+            .any(|l| l.starts_with("flybase_mcp_invalid_input_total{")
+                && l.contains("tool=\"cytosearch\"")
+                && l.contains("arg=\"band_source\"")),
+        "{body}"
+    );
+    assert!(
+        !body.contains("SECRET_GENE_99")
+            && !body.contains("SECRET_SP_99")
+            && !body.contains("not_a_real_section_SECRET")
+            && !body.contains("limt"),
+        "caller values or unknown field names leaked into /metrics: {body}"
     );
     assert!(
         body.lines()

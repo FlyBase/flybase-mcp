@@ -380,7 +380,12 @@ error code), the `flybase_mcp_tool_duration_seconds` histogram (label `tool`),
 `flybase_mcp_tool_responses_total` (labels `tool`, `flag`, where flag is `truncated` or `partial`),
 `flybase_mcp_report_section_errors_total` (labels `report_type`, `section`, `error`),
 `flybase_mcp_protocol_errors_total` (labels `kind`, `tool`, counting `unknown_tool`, `invalid_params`,
-`bad_request`, and `internal_error` rejections), `flybase_mcp_client_initializations_total` (labels `client_family`,
+`bad_request`, and `internal_error` rejections), `flybase_mcp_invalid_input_total` (labels `tool`, `arg`,
+counting handler `invalid_input` rejections by compile-time schema parameter name — never caller values),
+`flybase_mcp_invalid_params_total` (labels `tool`, `reason`, `arg`, counting serde parameter rejections by
+bounded category `unknown_field` / `missing_field` / `wrong_type` / `unknown_variant` / `unmatched_variant` /
+`other`, with `arg` allowlisted strictly to registered schema properties on `missing_field` else `unknown`),
+`flybase_mcp_client_initializations_total` (labels `client_family`,
 `client_version`, `protocol_version` — strictly allowlisted/coarse),
 `flybase_mcp_http_responses_total` (labels `route`, `status` with bounded route buckets),
 `flybase_mcp_discovery_calls_total` (labels `mode`, `status` — hybrid/lexical discovery outcomes),

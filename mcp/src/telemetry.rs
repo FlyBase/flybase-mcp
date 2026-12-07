@@ -184,6 +184,82 @@ pub fn record_protocol_error(kind: &'static str, tool: &str) {
     .increment(1);
 }
 
+/// Count `invalid_input` tool rejections by compile-time tool and schema argument name.
+/// Both labels are static schema identifiers — never raw caller values.
+pub fn record_invalid_input(tool: &'static str, arg: &'static str) {
+    metrics::counter!(
+        "flybase_mcp_invalid_input_total",
+        "tool" => tool,
+        "arg" => arg,
+    )
+    .increment(1);
+}
+
+/// Classify an `rmcp`/serde parameter deserialization error into a strictly bounded static
+/// reason bucket without retaining any caller-supplied field names or values.
+pub fn classify_invalid_params_reason(raw_message: &str) -> &'static str {
+    let msg = raw_message.trim();
+    let msg = msg
+        .strip_prefix("failed to deserialize parameters:")
+        .map(str::trim)
+        .unwrap_or(msg);
+    if msg.starts_with("unknown field ") {
+        "unknown_field"
+    } else if msg.starts_with("missing field ") {
+        "missing_field"
+    } else if msg.starts_with("invalid type:") || msg.starts_with("invalid value:") {
+        "wrong_type"
+    } else if msg.starts_with("unknown variant ") {
+        "unknown_variant"
+    } else if msg.starts_with("data did not match any variant") {
+        "unmatched_variant"
+    } else {
+        "other"
+    }
+}
+
+/// Extract a missing schema field name from a serde `missing field \`foo\`` error ONLY if it
+/// matches a registered property in the tool's compile-time JSON schema (`input_schema`).
+/// Any non-matching or non-`missing_field` input returns `"unknown"`, guaranteeing zero user data.
+pub fn extract_missing_schema_arg(
+    raw_message: &str,
+    input_schema: &serde_json::Map<String, serde_json::Value>,
+) -> String {
+    let msg = raw_message.trim();
+    let msg = msg
+        .strip_prefix("failed to deserialize parameters:")
+        .map(str::trim)
+        .unwrap_or(msg);
+    let Some(rest) = msg.strip_prefix("missing field `") else {
+        return "unknown".to_string();
+    };
+    let Some((field, _)) = rest.split_once('`') else {
+        return "unknown".to_string();
+    };
+    let is_known_prop = input_schema
+        .get("properties")
+        .and_then(|v| v.as_object())
+        .is_some_and(|props| props.contains_key(field));
+    if is_known_prop {
+        field.to_string()
+    } else {
+        "unknown".to_string()
+    }
+}
+
+/// Count protocol-level `invalid_params` rejections by registered tool, bounded serde reason,
+/// and schema-allowlisted argument name (`"unknown"` when not a registered missing field).
+pub fn record_invalid_params_reason(tool: &str, reason: &'static str, arg: &str) {
+    tracing::info!(tool, kind = "invalid_params", reason, arg, "protocol error");
+    metrics::counter!(
+        "flybase_mcp_invalid_params_total",
+        "tool" => tool.to_string(),
+        "reason" => reason,
+        "arg" => arg.to_string(),
+    )
+    .increment(1);
+}
+
 /// Count notable response flags (`"truncated"`, `"partial"`) on delivered tool responses.
 pub fn record_response_flag(tool: &'static str, flag: &'static str) {
     metrics::counter!(
@@ -999,6 +1075,77 @@ mod tests {
             close_started.elapsed() < Duration::from_secs(3),
             "blackholed collector hung production close(None) for {:?}",
             close_started.elapsed()
+        );
+    }
+
+    #[test]
+    fn invalid_params_reason_classifier_is_bounded_and_scrubs_user_text() {
+        assert_eq!(
+            classify_invalid_params_reason(
+                "failed to deserialize parameters: unknown field `record_class`, expected `data_class`"
+            ),
+            "unknown_field"
+        );
+        assert_eq!(
+            classify_invalid_params_reason("failed to deserialize parameters: missing field `id`"),
+            "missing_field"
+        );
+        assert_eq!(
+            classify_invalid_params_reason(
+                "failed to deserialize parameters: invalid type: string \"Hsap\", expected a sequence"
+            ),
+            "wrong_type"
+        );
+        assert_eq!(
+            classify_invalid_params_reason(
+                "failed to deserialize parameters: invalid value: integer `-5`, expected u32"
+            ),
+            "wrong_type"
+        );
+        assert_eq!(
+            classify_invalid_params_reason(
+                "failed to deserialize parameters: unknown variant `rpkm`, expected `log_rpkm` or `expression_bins`"
+            ),
+            "unknown_variant"
+        );
+        assert_eq!(
+            classify_invalid_params_reason(
+                "failed to deserialize parameters: data did not match any variant of untagged enum Region"
+            ),
+            "unmatched_variant"
+        );
+        assert_eq!(
+            classify_invalid_params_reason("some unexpected parser message with SECRET_GENE"),
+            "other"
+        );
+
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "term_id": { "type": "string" }
+            }
+        });
+        let schema_map = schema.as_object().unwrap();
+        assert_eq!(
+            extract_missing_schema_arg(
+                "failed to deserialize parameters: missing field `term_id`",
+                schema_map
+            ),
+            "term_id"
+        );
+        assert_eq!(
+            extract_missing_schema_arg(
+                "failed to deserialize parameters: missing field `SECRET_NOT_IN_SCHEMA`",
+                schema_map
+            ),
+            "unknown"
+        );
+        assert_eq!(
+            extract_missing_schema_arg(
+                "failed to deserialize parameters: unknown field `term_id`",
+                schema_map
+            ),
+            "unknown"
         );
     }
 }

@@ -24,13 +24,22 @@ pub fn cv_term_link(id: &str) -> String {
 /// Record the per-call metrics every tool handler emits (spec section 8): a call counter by tool and
 /// outcome ("ok" or the error code) and a duration histogram by tool.
 pub fn record_call(tool: &'static str, outcome: &'static str, started: Instant) {
+    record_call_inner(tool, outcome, None, started);
+}
+
+fn record_call_inner(
+    tool: &'static str,
+    outcome: &'static str,
+    arg: Option<&'static str>,
+    started: Instant,
+) {
     let elapsed = started.elapsed();
-    tracing::info!(
-        tool,
-        outcome,
-        duration_ms = elapsed.as_millis() as u64,
-        "tool call"
-    );
+    let duration_ms = elapsed.as_millis() as u64;
+    if let Some(arg) = arg {
+        tracing::info!(tool, outcome, arg, duration_ms, "tool call");
+    } else {
+        tracing::info!(tool, outcome, duration_ms, "tool call");
+    }
     metrics::counter!("flybase_mcp_tool_calls_total", "tool" => tool, "outcome" => outcome)
         .increment(1);
     metrics::histogram!("flybase_mcp_tool_duration_seconds", "tool" => tool)
@@ -74,7 +83,12 @@ pub fn complete(
             r
         }
         Err(e) => {
-            record_call(tool, e.code(), started);
+            if let crate::error::ToolError::InvalidInput { arg, .. } = &e {
+                record_call_inner(tool, e.code(), Some(arg), started);
+                crate::telemetry::record_invalid_input(tool, arg);
+            } else {
+                record_call(tool, e.code(), started);
+            }
             e.into_result()
         }
     }

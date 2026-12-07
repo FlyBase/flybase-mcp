@@ -285,15 +285,18 @@ impl ServerHandler for FlyBaseServer {
         let known_tool = self
             .tool_router
             .get(request.name.as_ref())
-            .map(|t| t.name.to_string());
+            .map(|t| (t.name.to_string(), t.input_schema.clone()));
         let tcc = ToolCallContext::new(self, request, context);
         let mut result = self.tool_router.call(tcc).await;
         match (&known_tool, &mut result) {
             (None, _) => telemetry::record_protocol_error("unknown_tool", "unknown"),
-            (Some(tool), Err(err)) if err.code == ErrorCode::INVALID_PARAMS => {
+            (Some((tool, schema)), Err(err)) if err.code == ErrorCode::INVALID_PARAMS => {
                 telemetry::record_protocol_error("invalid_params", tool);
+                let reason = telemetry::classify_invalid_params_reason(err.message.as_ref());
+                let arg = telemetry::extract_missing_schema_arg(err.message.as_ref(), schema);
+                telemetry::record_invalid_params_reason(tool, reason, &arg);
             }
-            (Some(tool), Err(_)) => {
+            (Some((tool, _)), Err(_)) => {
                 telemetry::record_protocol_error("internal_error", tool);
                 telemetry::capture_backend_error(
                     "mcp_protocol",
@@ -304,11 +307,20 @@ impl ServerHandler for FlyBaseServer {
                     None,
                 );
             }
-            (Some(tool), Ok(CallToolResponse::Complete(res)))
+            (Some((tool, schema)), Ok(CallToolResponse::Complete(res)))
                 if res.is_error == Some(true) && !crate::error::is_tool_error(res) =>
             {
                 // rmcp reports tool argument deserialization errors as an unstructured error result.
                 telemetry::record_protocol_error("invalid_params", tool);
+                let raw_msg = res
+                    .content
+                    .first()
+                    .and_then(|c| c.as_text())
+                    .map(|t| t.text.as_str())
+                    .unwrap_or("");
+                let reason = telemetry::classify_invalid_params_reason(raw_msg);
+                let arg = telemetry::extract_missing_schema_arg(raw_msg, schema);
+                telemetry::record_invalid_params_reason(tool, reason, &arg);
                 if tool == "rnaseq_profile_search"
                     && let Some(orig) = res
                         .content

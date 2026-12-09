@@ -8,7 +8,7 @@ candidates as (
   select distinct x.input, db.name as db, f.uniquename
   from inputs x
   join dbxref d on d.accession = case when x.hgnc then substr(x.input, 6) else x.input end
-  join db on db.db_id = d.db_id and db.name in ('UniProt/Swiss-Prot', 'UniProt/TrEMBL', 'UniProt/GCRP', 'GB', 'GB_protein', 'REFSEQ', 'EntrezGene', 'HGNC')
+  join db on db.db_id = d.db_id and db.name in ('FlyBase Annotation IDs', 'UniProt/Swiss-Prot', 'UniProt/TrEMBL', 'UniProt/GCRP', 'GB', 'GB_protein', 'REFSEQ', 'EntrezGene', 'HGNC')
   join feature_dbxref fd on fd.dbxref_id = d.dbxref_id and fd.is_current
   join feature f on f.feature_id = fd.feature_id and f.is_obsolete = false
   where (db.name = 'HGNC') = x.hgnc and f.uniquename collate "C" ~ $2

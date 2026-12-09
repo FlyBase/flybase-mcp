@@ -47,7 +47,7 @@ pub struct ValidateParams {
     /// Website mode: report_id from page 1 (required when offset > 0).
     #[schemars(length(min = 32, max = 32))]
     pub report_id: Option<String>,
-    /// IDs, exact symbols/full names, or external IDs (up to 50,000 standard; 1,000 website).
+    /// IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR), or external IDs (up to 50,000 standard; 1,000 website).
     #[schemars(length(min = 1, max = 50000))]
     pub ids: Vec<String>,
     /// Standard mode: restrict matches to one data class (e.g. gene).
@@ -146,6 +146,52 @@ impl Hit {
             self.ids.push(id);
         }
     }
+
+    fn resolve_for_class(
+        &self,
+        target_class: Option<DataClass>,
+    ) -> (Vec<&String>, &'static str, Option<String>) {
+        let ids: Vec<&String> = self
+            .ids
+            .iter()
+            .filter(|id| target_class.is_none_or(|c| class_of(id) == c.as_str()))
+            .collect();
+        // The class filter can empty a hit or narrow an ambiguous one to a single match; status and note follow.
+        let narrowed = ids.len() < self.ids.len();
+        let (status, note) = if ids.is_empty() && !self.ids.is_empty() {
+            (
+                "unknown",
+                Some(format!(
+                    "matches exist but none of class {}",
+                    target_class.map(|c| c.as_str()).unwrap_or("")
+                )),
+            )
+        } else if self.status == "ambiguous" && ids.len() == 1 {
+            let narrowed_status = if self.matched_by == "synonym" {
+                "updated"
+            } else {
+                "matched"
+            };
+            (
+                narrowed_status,
+                Some(format!(
+                    "{} entities matched; target_class kept one",
+                    self.ids.len()
+                )),
+            )
+        } else if narrowed && self.status == "ambiguous" {
+            (
+                "ambiguous",
+                Some(format!(
+                    "{} entities match after the class filter; pick one",
+                    ids.len()
+                )),
+            )
+        } else {
+            (self.status, self.note.clone())
+        };
+        (ids, status, note)
+    }
 }
 
 async fn lookup_candidates(
@@ -178,7 +224,7 @@ async fn lookup_candidates(
 impl FlyBaseServer {
     #[tool(
         name = "validate_ids",
-        description = "Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols or names, and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name."
+        description = "Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols, full names, exact-case synonyms, FlyBase annotation IDs (CG/CR), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name."
     )]
     pub async fn validate_ids(
         &self,
@@ -281,22 +327,7 @@ impl FlyBaseServer {
                 // Hits are looked up, not removed, so a duplicated input gets the same answer twice.
                 let empty = Hit { status: "unknown", matched_by: "none", ..Hit::default() };
                 let h = hits.get(&key).or_else(|| hits.get(input)).unwrap_or(&empty);
-                let ids: Vec<&String> = h
-                    .ids
-                    .iter()
-                    .filter(|id| page.target_class.is_none_or(|c| class_of(id) == c.as_str()))
-                    .collect();
-                // The class filter can empty a hit or narrow an ambiguous one to a single match; status and note follow.
-                let narrowed = ids.len() < h.ids.len();
-                let (status, note) = if ids.is_empty() && !h.ids.is_empty() {
-                    ("unknown", Some(format!("matches exist but none of class {}", page.target_class.map(|c| c.as_str()).unwrap_or(""))))
-                } else if h.status == "ambiguous" && ids.len() == 1 {
-                    ("matched", Some(format!("{} entities matched; target_class kept one", h.ids.len())))
-                } else if narrowed && h.status == "ambiguous" {
-                    ("ambiguous", Some(format!("{} entities match after the class filter; pick one", ids.len())))
-                } else {
-                    (h.status, h.note.clone())
-                };
+                let (ids, status, note) = h.resolve_for_class(page.target_class);
                 let symbol = ids.first().and_then(|id| h.symbols.get(*id).cloned().flatten());
                 let mut obj = serde_json::Map::new();
                 obj.insert("input".into(), json!(input));
@@ -381,57 +412,24 @@ impl FlyBaseServer {
     ) -> ToolResult<()> {
         let rows =
             lookup_candidates(conn, t, "validate/symbols", &[&inputs, &species], page).await?;
-        // Tiers per input: exact-case symbol or stock number, any-case symbol, exact-case full name, any-case full name.
-        // Only the best tier counts, so "N" is Notch alone even though an allele's full name is "n".
-        let tier = |input: &str, matched: &str, kind: &str| -> u8 {
-            match (matched == input, kind == "symbol" || kind == "stock_number") {
-                (true, true) => 0,
-                (false, true) => 1,
-                (true, false) => 2,
-                (false, false) => 3,
-            }
-        };
-        let mut best: BTreeMap<String, u8> = BTreeMap::new();
-        for r in &rows {
-            let input: String = r.get("input");
-            let tr = tier(
-                &input,
-                r.get::<_, &str>("matched"),
-                r.get::<_, &str>("name_kind"),
-            );
-            best.entry(input)
-                .and_modify(|b| *b = (*b).min(tr))
-                .or_insert(tr);
-        }
-        for r in rows {
-            let input: String = r.get("input");
-            if tier(
-                &input,
-                r.get::<_, &str>("matched"),
-                r.get::<_, &str>("name_kind"),
-            ) != best[&input]
-            {
-                continue;
-            }
-            let matched_by = if r.get::<_, &str>("name_kind") == "stock_number" {
-                "stock_number"
-            } else {
-                "symbol"
-            };
-            let h = hits.entry(input).or_insert_with(|| Hit {
-                status: "matched",
-                matched_by,
-                ..Hit::default()
-            });
-            h.push(r.get("entity_id"), || {
-                r.get::<_, Option<String>>("current_symbol")
-                    .or_else(|| r.get("matched"))
-            });
-        }
-        // Symbols and stock numbers win over accessions, which win over PubMed IDs.
+        let candidates: Vec<NameCandidate> = rows
+            .into_iter()
+            .map(|r| NameCandidate {
+                input: r.get("input"),
+                entity_id: r.get("entity_id"),
+                species: r.get("species"),
+                matched: r.get("matched"),
+                name_kind: r.get("name_kind"),
+                is_current: r.get("is_current"),
+                current_symbol: r.get("current_symbol"),
+            })
+            .collect();
+        apply_name_candidates(candidates, species.is_some(), hits);
+        // Current symbols, full names, and stock numbers win over accessions and PubMed IDs;
+        // authoritative current dbxrefs (including FlyBase Annotation IDs) and PubMed IDs win over non-current synonyms.
         let accessions: Vec<&str> = inputs
             .iter()
-            .filter(|s| !hits.contains_key(*s))
+            .filter(|s| hits.get(*s).is_none_or(|h| h.matched_by == "synonym"))
             .map(String::as_str)
             .collect();
         if !accessions.is_empty() {
@@ -444,40 +442,417 @@ impl FlyBaseServer {
             )
             .await?;
             for r in &rows {
-                let h = hits.entry(r.get("input")).or_insert_with(|| Hit {
-                    status: "matched",
-                    matched_by: "external_id",
-                    ..Hit::default()
-                });
-                h.push(r.get("uniquename"), || r.get("symbol"));
                 let db: &str = r.get("db");
-                h.note = Some(format!("via {db}"));
+                apply_authoritative_hit(
+                    hits,
+                    r.get("input"),
+                    "external_id",
+                    r.get("uniquename"),
+                    || r.get("symbol"),
+                    Some(format!("via {db}")),
+                );
             }
         }
         let numbers: Vec<&str> = inputs
             .iter()
-            .filter(|s| !hits.contains_key(*s) && s.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|s| {
+                hits.get(*s).is_none_or(|h| h.matched_by == "synonym")
+                    && s.bytes().all(|b| b.is_ascii_digit())
+            })
             .map(String::as_str)
             .collect();
         if !numbers.is_empty() {
             let rows = lookup_candidates(conn, t, "validate/pubmed", &[&numbers], page).await?;
             for r in &rows {
-                let input: String = r.get("input");
-                let h = hits.entry(input).or_insert_with(|| Hit {
-                    status: "matched",
-                    matched_by: "pubmed_id",
-                    ..Hit::default()
-                });
-                h.push(r.get("uniquename"), || None);
-                h.note = r.get("miniref");
+                apply_authoritative_hit(
+                    hits,
+                    r.get("input"),
+                    "pubmed_id",
+                    r.get("uniquename"),
+                    || None,
+                    r.get("miniref"),
+                );
             }
         }
-        for h in hits.values_mut() {
-            if h.status == "matched" && h.ids.len() > 1 {
-                h.status = "ambiguous";
-                h.note = Some(format!("{} entities match; pick one", h.ids.len()));
-            }
-        }
+        finalize_ambiguity(hits);
         Ok(())
+    }
+}
+
+struct NameCandidate {
+    input: String,
+    entity_id: String,
+    species: Option<String>,
+    matched: String,
+    name_kind: String,
+    is_current: bool,
+    current_symbol: Option<String>,
+}
+
+/// Rank name-index candidates per input so exact-case matches (including exact-case
+/// synonyms like `err` -> `erratic`) take precedence over case-insensitive fallbacks
+/// on unrelated current symbols (like `ERR`), without letting unrelated non-Dmel
+/// synonyms override a Dmel case-insensitive current symbol when no species is given.
+fn name_tier(
+    input: &str,
+    matched: &str,
+    kind: &str,
+    is_current: bool,
+    preferred_species: bool,
+) -> u8 {
+    let exact = matched == input;
+    let is_sym = kind == "symbol" || kind == "stock_number";
+    match (exact, is_current, preferred_species, is_sym) {
+        (true, true, _, true) => 0,
+        (true, true, _, false) => 1,
+        (true, false, true, true) => 2,
+        (true, false, true, false) => 3,
+        (false, true, _, true) => 4,
+        (false, true, _, false) => 5,
+        (true, false, false, true) => 6,
+        (true, false, false, false) => 7,
+        (false, false, _, true) => 8,
+        (false, false, _, false) => 9,
+    }
+}
+
+fn apply_name_candidates(
+    candidates: Vec<NameCandidate>,
+    species_filtered: bool,
+    hits: &mut BTreeMap<String, Hit>,
+) {
+    let mut best: BTreeMap<String, u8> = BTreeMap::new();
+    for c in &candidates {
+        let preferred = species_filtered || c.species.as_deref() == Some("Dmel");
+        let tr = name_tier(&c.input, &c.matched, &c.name_kind, c.is_current, preferred);
+        best.entry(c.input.clone())
+            .and_modify(|b| *b = (*b).min(tr))
+            .or_insert(tr);
+    }
+    for c in candidates {
+        let preferred = species_filtered || c.species.as_deref() == Some("Dmel");
+        if name_tier(&c.input, &c.matched, &c.name_kind, c.is_current, preferred) != best[&c.input]
+        {
+            continue;
+        }
+        let (status, matched_by, note) = if !c.is_current {
+            (
+                "updated",
+                "synonym",
+                Some("synonym of current symbol".to_string()),
+            )
+        } else if c.name_kind == "stock_number" {
+            ("matched", "stock_number", None)
+        } else {
+            ("matched", "symbol", None)
+        };
+        let is_current = c.is_current;
+        let current_symbol = c.current_symbol;
+        let matched = c.matched;
+        let h = hits.entry(c.input).or_insert_with(|| Hit {
+            status,
+            matched_by,
+            note,
+            ..Hit::default()
+        });
+        h.push(c.entity_id, || {
+            current_symbol.or_else(|| is_current.then_some(matched))
+        });
+    }
+}
+
+/// Insert an authoritative external_id or pubmed_id hit, replacing any prior non-current
+/// synonym hit so stale synonyms cannot shadow current accessions, CG/CR annotation IDs,
+/// or PubMed IDs.
+fn apply_authoritative_hit(
+    hits: &mut BTreeMap<String, Hit>,
+    input: String,
+    matched_by: &'static str,
+    entity_id: String,
+    symbol: impl FnOnce() -> Option<String>,
+    note: Option<String>,
+) {
+    let entry = hits.entry(input);
+    let h = match entry {
+        Entry::Occupied(mut occ) if occ.get().matched_by == "synonym" => {
+            occ.insert(Hit {
+                status: "matched",
+                matched_by,
+                ..Hit::default()
+            });
+            occ.into_mut()
+        }
+        Entry::Occupied(occ) => occ.into_mut(),
+        Entry::Vacant(vac) => vac.insert(Hit {
+            status: "matched",
+            matched_by,
+            ..Hit::default()
+        }),
+    };
+    h.push(entity_id, symbol);
+    h.note = note;
+}
+
+fn finalize_ambiguity(hits: &mut BTreeMap<String, Hit>) {
+    for h in hits.values_mut() {
+        if (h.status == "matched" || (h.status == "updated" && h.matched_by == "synonym"))
+            && h.ids.len() > 1
+        {
+            h.status = "ambiguous";
+            h.note = Some(format!("{} entities match; pick one", h.ids.len()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(
+        input: &str,
+        entity_id: &str,
+        species: Option<&str>,
+        matched: &str,
+        name_kind: &str,
+        is_current: bool,
+        current_symbol: Option<&str>,
+    ) -> NameCandidate {
+        NameCandidate {
+            input: input.into(),
+            entity_id: entity_id.into(),
+            species: species.map(str::to_string),
+            matched: matched.into(),
+            name_kind: name_kind.into(),
+            is_current,
+            current_symbol: current_symbol.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn exact_case_synonym_beats_case_insensitive_current_symbol() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![
+                cand(
+                    "err",
+                    "FBgn0035849",
+                    Some("Dmel"),
+                    "ERR",
+                    "symbol",
+                    true,
+                    Some("ERR"),
+                ),
+                cand(
+                    "err",
+                    "FBgn0000585",
+                    Some("Dmel"),
+                    "err",
+                    "symbol",
+                    false,
+                    Some("erratic"),
+                ),
+                cand(
+                    "ERR",
+                    "FBgn0035849",
+                    Some("Dmel"),
+                    "ERR",
+                    "symbol",
+                    true,
+                    Some("ERR"),
+                ),
+            ],
+            false,
+            &mut hits,
+        );
+        finalize_ambiguity(&mut hits);
+        let err = &hits["err"];
+        assert_eq!(err.ids, vec!["FBgn0000585"]);
+        assert_eq!(err.status, "updated");
+        assert_eq!(err.matched_by, "synonym");
+        assert_eq!(
+            err.symbols.get("FBgn0000585").and_then(|s| s.as_deref()),
+            Some("erratic")
+        );
+
+        let upper = &hits["ERR"];
+        assert_eq!(upper.ids, vec!["FBgn0035849"]);
+        assert_eq!(upper.status, "matched");
+        assert_eq!(upper.matched_by, "symbol");
+    }
+
+    #[test]
+    fn exact_case_current_symbol_beats_exact_case_synonym() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![
+                cand(
+                    "N",
+                    "FBgn0004647",
+                    Some("Dmel"),
+                    "N",
+                    "symbol",
+                    true,
+                    Some("N"),
+                ),
+                cand(
+                    "N",
+                    "FBgn0001956",
+                    Some("Dmel"),
+                    "N",
+                    "symbol",
+                    false,
+                    Some("other"),
+                ),
+                cand(
+                    "N",
+                    "FBal0145092",
+                    Some("Dmel"),
+                    "n",
+                    "fullname",
+                    true,
+                    Some("al"),
+                ),
+            ],
+            true,
+            &mut hits,
+        );
+        let n = &hits["N"];
+        assert_eq!(n.ids, vec!["FBgn0004647"]);
+        assert_eq!(n.status, "matched");
+        assert_eq!(n.matched_by, "symbol");
+    }
+
+    #[test]
+    fn non_dmel_synonym_does_not_beat_dmel_case_insensitive_current_when_unfiltered() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![
+                cand(
+                    "YKI",
+                    "FBgn0034970",
+                    Some("Dmel"),
+                    "yki",
+                    "symbol",
+                    true,
+                    Some("yki"),
+                ),
+                cand(
+                    "YKI",
+                    "FBgn0299999",
+                    Some("Hsap"),
+                    "YKI",
+                    "symbol",
+                    false,
+                    Some("YAP1"),
+                ),
+                cand("YKI", "FBtp9999999", None, "YKI", "symbol", false, None),
+            ],
+            false,
+            &mut hits,
+        );
+        let h = &hits["YKI"];
+        assert_eq!(h.ids, vec!["FBgn0034970"]);
+        assert_eq!(h.status, "matched");
+        assert_eq!(h.matched_by, "symbol");
+    }
+
+    #[test]
+    fn multi_entity_synonym_promotes_to_ambiguous_and_target_class_narrows_to_updated() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![
+                cand(
+                    "h",
+                    "FBgn0001168",
+                    Some("Dmel"),
+                    "h",
+                    "symbol",
+                    false,
+                    Some("hry"),
+                ),
+                cand(
+                    "h",
+                    "FBal0009788",
+                    Some("Dmel"),
+                    "h",
+                    "symbol",
+                    false,
+                    Some("l(3)68Aa[8]"),
+                ),
+            ],
+            true,
+            &mut hits,
+        );
+        finalize_ambiguity(&mut hits);
+        let h = &hits["h"];
+        assert_eq!(h.status, "ambiguous");
+        assert_eq!(h.matched_by, "synonym");
+        assert_eq!(h.ids, vec!["FBgn0001168", "FBal0009788"]);
+
+        let (ids, status, note) = h.resolve_for_class(Some(DataClass::Gene));
+        assert_eq!(ids, vec![&"FBgn0001168".to_string()]);
+        assert_eq!(status, "updated");
+        assert!(note.unwrap().contains("target_class kept one"));
+        assert_eq!(
+            h.symbols.get("FBgn0001168").and_then(|s| s.as_deref()),
+            Some("hry")
+        );
+    }
+
+    #[test]
+    fn authoritative_external_hit_replaces_stale_synonym_without_mixing_ids() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![cand(
+                "CG10480",
+                "FBgn9999991",
+                Some("Dmel"),
+                "CG10480",
+                "symbol",
+                false,
+                Some("stale"),
+            )],
+            false,
+            &mut hits,
+        );
+        apply_authoritative_hit(
+            &mut hits,
+            "CG10480".into(),
+            "external_id",
+            "FBgn0002638".into(),
+            || Some("Rcc1".into()),
+            Some("via FlyBase Annotation IDs".into()),
+        );
+        finalize_ambiguity(&mut hits);
+        let h = &hits["CG10480"];
+        assert_eq!(h.ids, vec!["FBgn0002638"]);
+        assert_eq!(h.status, "matched");
+        assert_eq!(h.matched_by, "external_id");
+        assert_eq!(h.note.as_deref(), Some("via FlyBase Annotation IDs"));
+    }
+
+    #[test]
+    fn non_feature_synonym_does_not_echo_old_synonym_as_current_symbol() {
+        let mut hits = BTreeMap::new();
+        apply_name_candidates(
+            vec![cand(
+                "OLD_GRP",
+                "FBgg0000040",
+                Some("Dmel"),
+                "OLD_GRP",
+                "symbol",
+                false,
+                None,
+            )],
+            true,
+            &mut hits,
+        );
+        let h = &hits["OLD_GRP"];
+        assert_eq!(h.ids, vec!["FBgg0000040"]);
+        assert_eq!(h.status, "updated");
+        assert_eq!(
+            h.symbols.get("FBgg0000040").and_then(|s| s.as_deref()),
+            None
+        );
     }
 }

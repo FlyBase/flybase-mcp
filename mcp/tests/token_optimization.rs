@@ -119,6 +119,61 @@ async fn direct_symbol_acceptance_works_across_core_tools() {
     assert_eq!(dm["id"], "FBgn0004647");
     let gg = call(&c, "get_gene_groups_and_pathways", json!({"id": "N"})).await;
     assert_eq!(gg["id"], "FBgn0004647");
+
+    // Jump-to-Gene direct fullname resolution: Notch / notch resolve to FBgn0004647 across tools
+    for name in ["Notch", "notch"] {
+        let rep_fn = call(
+            &c,
+            "get_report",
+            json!({"id": name, "sections": ["identity"]}),
+        )
+        .await;
+        assert_eq!(rep_fn["id"], "FBgn0004647");
+        assert_eq!(rep_fn["resolved_from"], name);
+    }
+    let inter_fn = call(
+        &c,
+        "get_interactions",
+        json!({"id": "Notch", "kind": "physical", "limit": 1}),
+    )
+    .await;
+    assert_eq!(inter_fn["gene"]["id"], "FBgn0004647");
+    let stocks_fn = call(&c, "get_stocks", json!({"id": "Notch", "limit": 1})).await;
+    assert!(!stocks_fn["stocks"].as_array().unwrap().is_empty());
+    let dm_fn = call(&c, "get_disease_models", json!({"id": "Notch", "limit": 1})).await;
+    assert_eq!(dm_fn["id"], "FBgn0004647");
+
+    if support::full_db() {
+        for (input, expected) in [
+            ("wingless", "FBgn0284084"),
+            ("yellow", "FBgn0004034"),
+            ("cut", "FBgn0004198"),
+            ("CUT", "FBgg0000741"),
+            ("D", "FBgn0000411"),
+            ("Tm1", "FBgn0003721"),
+            ("TM1", "FBba0000042"),
+        ] {
+            let r = call(
+                &c,
+                "get_report",
+                json!({"id": input, "sections": ["identity"]}),
+            )
+            .await;
+            assert_eq!(r["id"], expected, "input {input}");
+        }
+        // Two colliding Dmel genes still fail as ambiguous.
+        for ambiguous in ["cherub", "dL"] {
+            let r = call_raw(
+                &c,
+                "get_report",
+                json!({"id": ambiguous, "sections": ["identity"]}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(r.is_error, Some(true), "expected ambiguous for {ambiguous}");
+            assert_eq!(r.json()["error"], "invalid_input");
+        }
+    }
 }
 
 #[tokio::test]

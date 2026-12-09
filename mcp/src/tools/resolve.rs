@@ -224,18 +224,106 @@ pub fn rank(query: &str, mut c: Vec<Candidate>, species: Option<&str>) -> Vec<Ca
     c
 }
 
-/// Resolve a non-FB-ID symbol or name (e.g. "dpp", "Notch", "CyO") to a single unambiguous
+struct ExactRow {
+    id: String,
+    data_class: String,
+    species: String,
+    matched: String,
+    name_kind: String,
+    symbol: Option<String>,
+}
+
+fn dedup_exact_rows<'a>(rows: impl IntoIterator<Item = &'a ExactRow>) -> Vec<&'a ExactRow> {
+    let mut unique: Vec<&'a ExactRow> = Vec::new();
+    for c in rows {
+        if !unique.iter().any(|u| u.id == c.id) {
+            unique.push(c);
+        }
+    }
+    unique
+}
+
+/// Select the highest-priority candidate tier for direct symbol resolution (Jump-to-Gene style).
+///
+/// 1. Exact-case current `symbol` (`name_kind == "symbol" && matched == q`), preferring `gene`
+///    when multiple classes collide on the same exact-case symbol (e.g. `D` gene vs cell line,
+///    `AQP` gene vs gene group), while preserving exact-case non-gene symbols (`TM1`, `CUT`, `CyO`).
+///    Stops here if `require_exact_case_symbol` is true.
+/// 2. Exact-case current `gene` `fullname` (e.g. `Notch`, `wingless`, `yellow`, `cut`, `runt`, `pale`).
+/// 3. Case-insensitive current `gene` `symbol` (e.g. `DPP`, `tm1`, `piezo`).
+/// 4. Case-insensitive current `gene` `fullname` (e.g. `notch`, `WINGLESS`, `Cut`, `Runt`).
+/// 5. Case-insensitive current non-gene `symbol` (e.g. `cyo`, `tm3`, `kc167`).
+/// 6. Case-insensitive current non-gene `fullname`.
+fn select_direct_symbol_tier<'a>(
+    q: &str,
+    cands: &'a [ExactRow],
+    require_exact_case_symbol: bool,
+) -> Vec<&'a ExactRow> {
+    let exact_case_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.name_kind == "symbol" && c.matched == q),
+    );
+    if !exact_case_sym.is_empty() {
+        let exact_genes: Vec<&ExactRow> = exact_case_sym
+            .iter()
+            .copied()
+            .filter(|c| c.data_class == "gene")
+            .collect();
+        return if !exact_genes.is_empty() {
+            exact_genes
+        } else {
+            exact_case_sym
+        };
+    }
+    if require_exact_case_symbol {
+        return Vec::new();
+    }
+
+    let exact_gene_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.data_class == "gene" && c.name_kind == "fullname" && c.matched == q),
+    );
+    if !exact_gene_fn.is_empty() {
+        return exact_gene_fn;
+    }
+
+    let any_gene_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.data_class == "gene" && c.name_kind == "symbol"),
+    );
+    if !any_gene_sym.is_empty() {
+        return any_gene_sym;
+    }
+
+    let any_gene_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.data_class == "gene" && c.name_kind == "fullname"),
+    );
+    if !any_gene_fn.is_empty() {
+        return any_gene_fn;
+    }
+
+    let any_other_sym = dedup_exact_rows(cands.iter().filter(|c| c.name_kind == "symbol"));
+    if !any_other_sym.is_empty() {
+        return any_other_sym;
+    }
+
+    dedup_exact_rows(cands.iter())
+}
+
 /// Resolve a batch of non-FB-ID symbols/names to unambiguous FlyBase IDs in one indexed SQL query.
 ///
-/// Resolution tiers per input:
-/// 1. Exact-case current `symbol` match (`name_kind == "symbol" && matched == input`), which
-///    disambiguates case-distinct Dmel symbols such as `dl` (dorsal) vs `Dl` (Delta) or `h` vs `H`.
-/// 2. If `require_exact_case_symbol` is true, stop here (returns absent from the map if none matched).
-/// 3. Case-insensitive current `symbol` match.
-/// 4. Case-insensitive current `fullname` match.
+/// Uses Jump-to-Gene-style precedence via [`select_direct_symbol_tier`]: exact-case symbols first
+/// (preferring `gene` on cross-class exact-case symbol collisions), then exact-case `gene`
+/// fullnames, then case-insensitive `gene` symbols/fullnames, and finally non-gene symbols/fullnames.
 ///
-/// Within the highest non-empty tier, if multiple distinct entities survive, returns
-/// `ToolError::InvalidInput` listing the top candidates. Unmatched inputs are omitted from the map.
+/// Within the highest non-empty tier, if multiple distinct entities survive (for example two
+/// colliding Dmel genes such as `cherub` or `dL`), returns `ToolError::InvalidInput` listing the
+/// top candidates. Unmatched inputs are omitted from the map.
 pub async fn resolve_symbols_batch(
     chado: &Chado,
     tool: &'static str,
@@ -266,15 +354,6 @@ pub async fn resolve_symbols_batch(
         )
         .await?;
 
-    struct ExactRow {
-        id: String,
-        data_class: String,
-        species: String,
-        matched: String,
-        name_kind: String,
-        symbol: Option<String>,
-    }
-
     let mut by_input: HashMap<String, Vec<ExactRow>> = HashMap::new();
     for r in rows {
         let inp: String = r.get("input");
@@ -293,31 +372,7 @@ pub async fn resolve_symbols_batch(
         let Some(cands) = by_input.get(q) else {
             continue;
         };
-        let exact_case_sym: Vec<&ExactRow> = cands
-            .iter()
-            .filter(|c| c.name_kind == "symbol" && c.matched == *q)
-            .collect();
-        let tier: Vec<&ExactRow> = if !exact_case_sym.is_empty() {
-            exact_case_sym
-        } else if require_exact_case_symbol {
-            continue;
-        } else {
-            let any_sym: Vec<&ExactRow> =
-                cands.iter().filter(|c| c.name_kind == "symbol").collect();
-            if !any_sym.is_empty() {
-                any_sym
-            } else {
-                cands.iter().collect()
-            }
-        };
-
-        // Deduplicate by entity_id while keeping SQL priority order.
-        let mut unique: Vec<&ExactRow> = Vec::new();
-        for c in tier {
-            if !unique.iter().any(|u| u.id == c.id) {
-                unique.push(c);
-            }
-        }
+        let mut unique = select_direct_symbol_tier(q, cands, require_exact_case_symbol);
         if unique.is_empty() {
             continue;
         }
@@ -787,5 +842,162 @@ mod tests {
         assert_eq!(class_of("é"), "unknown");
         assert_eq!(class_of("FB"), "unknown");
         assert_eq!(class_of("FBal0012701"), "allele");
+    }
+
+    fn er(
+        id: &str,
+        data_class: &str,
+        matched: &str,
+        name_kind: &str,
+        sym: Option<&str>,
+    ) -> ExactRow {
+        ExactRow {
+            id: id.into(),
+            data_class: data_class.into(),
+            species: "Dmel".into(),
+            matched: matched.into(),
+            name_kind: name_kind.into(),
+            symbol: sym.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn direct_symbol_tier_resolves_notch_and_wingless_to_gene_over_alleles() {
+        let notch = vec![
+            er("FBgn0004647", "gene", "Notch", "fullname", Some("N")),
+            er(
+                "FBal0017897",
+                "allele",
+                "Notch",
+                "fullname",
+                Some("vg[No1]"),
+            ),
+            er("FBal0002094", "allele", "notch", "fullname", Some("ct[n]")),
+        ];
+        let hit = select_direct_symbol_tier("Notch", &notch, false);
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].id, "FBgn0004647");
+
+        // Lowercase "notch" still resolves to the Notch gene, not allele ct[n].
+        let lower = select_direct_symbol_tier("notch", &notch, false);
+        assert_eq!(lower.len(), 1);
+        assert_eq!(lower[0].id, "FBgn0004647");
+
+        // Exact-case-symbol-only mode stops when only fullnames exist.
+        assert!(select_direct_symbol_tier("Notch", &notch, true).is_empty());
+    }
+
+    #[test]
+    fn direct_symbol_tier_prefers_gene_on_cross_class_exact_symbol_and_preserves_distinct_case() {
+        // Exact-case symbol collision across classes: gene wins over cell_line / gene_group.
+        let d_cands = vec![
+            er("FBgn0000411", "gene", "D", "symbol", Some("D")),
+            er("FBtc0000013", "cell_line", "D", "symbol", None),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("D", &d_cands, false)[0].id,
+            "FBgn0000411"
+        );
+
+        let aqp_cands = vec![
+            er("FBgn0033807", "gene", "AQP", "symbol", Some("AQP")),
+            er("FBgg0000645", "gene_group", "AQP", "symbol", None),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("AQP", &aqp_cands, false)[0].id,
+            "FBgn0033807"
+        );
+
+        // Distinct case preserves balancer / gene_group exact-case symbols while letting gene win on its case or lowercase.
+        let cut_cands = vec![
+            er("FBgn0004198", "gene", "cut", "fullname", Some("ct")),
+            er("FBgg0000741", "gene_group", "CUT", "symbol", None),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("cut", &cut_cands, false)[0].id,
+            "FBgn0004198"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("Cut", &cut_cands, false)[0].id,
+            "FBgn0004198"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("CUT", &cut_cands, false)[0].id,
+            "FBgg0000741"
+        );
+
+        let tm1_cands = vec![
+            er("FBgn0003721", "gene", "Tm1", "symbol", Some("Tm1")),
+            er("FBba0000042", "balancer", "TM1", "symbol", Some("TM1")),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("Tm1", &tm1_cands, false)[0].id,
+            "FBgn0003721"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("TM1", &tm1_cands, false)[0].id,
+            "FBba0000042"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("tm1", &tm1_cands, false)[0].id,
+            "FBgn0003721"
+        );
+
+        // Non-gene-only case-insensitive symbol still resolves cleanly.
+        let cyo_cands = vec![er("FBba0000025", "balancer", "CyO", "symbol", Some("CyO"))];
+        assert_eq!(
+            select_direct_symbol_tier("cyo", &cyo_cands, false)[0].id,
+            "FBba0000025"
+        );
+    }
+
+    #[test]
+    fn direct_symbol_tier_keeps_true_gene_collisions_ambiguous() {
+        // Two Dmel genes sharing the same exact-case fullname stay ambiguous.
+        let cherub = vec![
+            er("FBgn0000306", "gene", "cherub", "fullname", Some("che")),
+            er(
+                "FBgn0262972",
+                "gene",
+                "cherub",
+                "fullname",
+                Some("lncRNA:cherub"),
+            ),
+        ];
+        assert_eq!(select_direct_symbol_tier("cherub", &cherub, false).len(), 2);
+
+        // Two case-distinct Dmel gene symbols stay unambiguous on exact case, ambiguous on wrong case.
+        let dl = vec![
+            er("FBgn0260632", "gene", "dl", "symbol", Some("dl")),
+            er("FBgn0000463", "gene", "Dl", "symbol", Some("Dl")),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("dl", &dl, false)[0].id,
+            "FBgn0260632"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("Dl", &dl, false)[0].id,
+            "FBgn0000463"
+        );
+        assert_eq!(select_direct_symbol_tier("dL", &dl, false).len(), 2);
+
+        // Exact-case gene fullname `pale` beats case-insensitive gene symbol `Pale`, while `Pale` keeps its symbol match.
+        let pale = vec![
+            er("FBgn0005327", "gene", "Pale", "symbol", Some("Pale")),
+            er("FBgn0005327", "gene", "Pale", "fullname", Some("Pale")),
+            er("FBgn0005626", "gene", "pale", "fullname", Some("ple")),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("Pale", &pale, false)[0].id,
+            "FBgn0005327"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("pale", &pale, false)[0].id,
+            "FBgn0005626"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("PALE", &pale, false)[0].id,
+            "FBgn0005327"
+        );
     }
 }

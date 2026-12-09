@@ -1278,7 +1278,7 @@ Return FlyBase report page data for an ID or unambiguous Dmel symbol. Supported:
 
 ## `get_sequence`
 
-Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel ids/regions). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs).
+Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs).
 
 ```json
 {
@@ -1328,7 +1328,7 @@ Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, prot
       ]
     },
     "ids": {
-      "description": "Bulk Dmel IDs of one class (1-50 FBgn/FBtr/FBpp; 1-8 with sequence_downloader).",
+      "description": "Bulk Dmel FlyBase IDs of one class only (1-50 FBgn/FBtr/FBpp; no symbols; each class returns its direct kind only — FBgn=gene, FBtr=transcript, FBpp=protein; use single `id` for symbols, CDS/protein from FBgn, or padding). With `source=sequence_downloader`: 1-8 exact FBgn/FBtr/FBpp/FBcl/FBsf/FBti/FBtp IDs of one class.",
       "items": {
         "type": "string"
       },
@@ -2836,14 +2836,14 @@ Search the FlyBase wiki: help pages and field-by-field guides to FlyBase reports
 
 ## `validate_ids`
 
-Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols or names, and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name.
+Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols, full names, exact-case synonyms, FlyBase annotation IDs (CG/CR), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name.
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "ids": {
-      "description": "IDs, exact symbols/full names, or external IDs (up to 50,000 standard; 1,000 website).",
+      "description": "IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR), or external IDs (up to 50,000 standard; 1,000 website).",
       "items": {
         "type": "string"
       },

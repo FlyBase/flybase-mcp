@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "displayName": "FlyBase",
   "name": "flybase",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Connect to FlyBase to look up genes and alleles, download tables, and search sequences with BLAST.",
   "author": {
     "name": "FlyBase"

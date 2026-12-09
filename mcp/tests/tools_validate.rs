@@ -338,6 +338,59 @@ async fn hgnc_prefix_is_case_insensitive() {
 }
 
 #[tokio::test]
+async fn standard_mode_resolves_exact_case_synonyms_and_annotation_ids() {
+    let c = client().await;
+    let s = call(
+        &c,
+        "validate_ids",
+        json!({
+            "ids": ["CG9885", "CG3936", "CG3936-RA", "CG3936-PA", "Hin-d", "DPP", "dpp", "dPp"],
+            "species": "Dmel"
+        }),
+    )
+    .await;
+    let rows = s["results"].as_array().unwrap();
+    // Authoritative FlyBase Annotation IDs win over stale synonyms.
+    assert_eq!(rows[0]["current_ids"], json!(["FBgn0000490"]));
+    assert_eq!(rows[0]["symbol"], "dpp");
+    assert_eq!(rows[0]["status"], "matched");
+    assert_eq!(rows[0]["matched_by"], "external_id");
+
+    assert_eq!(rows[1]["current_ids"], json!(["FBgn0004647"]));
+    assert_eq!(rows[1]["symbol"], "N");
+    assert_eq!(rows[1]["status"], "matched");
+    assert_eq!(rows[1]["matched_by"], "external_id");
+
+    assert_eq!(rows[2]["current_ids"], json!(["FBtr0070507"]));
+    assert_eq!(rows[2]["symbol"], "N-RA");
+    assert_eq!(rows[2]["matched_by"], "external_id");
+
+    assert_eq!(rows[3]["current_ids"], json!(["FBpp0070483"]));
+    assert_eq!(rows[3]["symbol"], "N-PA");
+    assert_eq!(rows[3]["matched_by"], "external_id");
+
+    // Exact-case non-current synonyms resolve cleanly and beat case-insensitive current symbols.
+    assert_eq!(rows[4]["current_ids"], json!(["FBgn0000490"]));
+    assert_eq!(rows[4]["symbol"], "dpp");
+    assert_eq!(rows[4]["status"], "updated");
+    assert_eq!(rows[4]["matched_by"], "synonym");
+
+    assert_eq!(rows[5]["current_ids"], json!(["FBgn0000490"]));
+    assert_eq!(rows[5]["symbol"], "dpp");
+    assert_eq!(rows[5]["status"], "updated");
+    assert_eq!(rows[5]["matched_by"], "synonym");
+
+    assert_eq!(rows[6]["current_ids"], json!(["FBgn0000490"]));
+    assert_eq!(rows[6]["status"], "matched");
+    assert_eq!(rows[6]["matched_by"], "symbol");
+
+    // Case-insensitive current symbol fallback still works when no exact-case synonym exists.
+    assert_eq!(rows[7]["current_ids"], json!(["FBgn0000490"]));
+    assert_eq!(rows[7]["status"], "matched");
+    assert_eq!(rows[7]["matched_by"], "symbol");
+}
+
+#[tokio::test]
 async fn website_mode_rejects_unusable_requests_before_contacting_the_website() {
     let c = client().await;
     for (args, code) in [

@@ -96,7 +96,7 @@ pub struct SequenceParams {
     pub id: Option<String>,
     /// Genomic region on a chromosome arm (1-based inclusive, max 500 kb).
     pub region: Option<Region>,
-    /// Bulk Dmel IDs of one class (1-50 FBgn/FBtr/FBpp; 1-8 with sequence_downloader).
+    /// Bulk Dmel FlyBase IDs of one class only (1-50 FBgn/FBtr/FBpp; no symbols; each class returns its direct kind only — FBgn=gene, FBtr=transcript, FBpp=protein; use single `id` for symbols, CDS/protein from FBgn, or padding). With `source=sequence_downloader`: 1-8 exact FBgn/FBtr/FBpp/FBcl/FBsf/FBti/FBtp IDs of one class.
     pub ids: Option<Vec<String>>,
     /// Bulk Dmel genomic regions (1-50, input order).
     pub regions: Option<Vec<Region>>,
@@ -282,7 +282,7 @@ async fn run_bulk(
 impl FlyBaseServer {
     #[tool(
         name = "get_sequence",
-        description = "Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel ids/regions). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs)."
+        description = "Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs)."
     )]
     pub async fn get_sequence(
         &self,

@@ -11,6 +11,13 @@ async fn pool_connects_and_lists_species() {
     assert!(rows.len() > 10);
     let ping = chado.query("test", "startup/ping", &[]).await.unwrap();
     assert_eq!(ping[0].get::<_, i32>("ok"), 1);
+    let conn = chado.get("test").await.unwrap();
+    let jit: String = conn
+        .query_one("select current_setting('jit')", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(jit, "off");
 }
 
 #[tokio::test]

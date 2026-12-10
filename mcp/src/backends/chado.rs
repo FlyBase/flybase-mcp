@@ -22,7 +22,9 @@ pub struct Chado {
     pool: Pool,
 }
 
-const SESSION_SETUP: &str = "set default_transaction_read_only = on; set statement_timeout = '10s'; \
+// Disable PostgreSQL LLVM JIT per session: short indexed CTE queries (such as entities_for_term
+// and get_term) can otherwise trigger hundreds of ms of JIT compilation for ~20 ms queries.
+const SESSION_SETUP: &str = "set default_transaction_read_only = on; set statement_timeout = '10s'; set jit = off; \
   set search_path = mcp, public, flybase, gene, gene_group, humanhealth, dataclass, dataclass_relationship";
 
 impl Chado {

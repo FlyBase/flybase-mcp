@@ -12,7 +12,9 @@ use crate::{
     limits::{Limits, MAX_JSON_BYTES},
     output::{Envelope, complete, report_link},
     server::FlyBaseServer,
-    tools::resolve::{class_of, looks_like_fb_id, normalize_fb_prefix, resolve_symbol_to_id},
+    tools::resolve::{
+        class_of, looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbol_to_id,
+    },
 };
 use deadpool_postgres::Object;
 use rmcp::{
@@ -92,7 +94,7 @@ pub enum SequenceSource {
 pub struct SequenceParams {
     /// Set `sequence_downloader` for native FASTA headers/accessions (id or ids only, up to 8 of one class).
     pub source: Option<SequenceSource>,
-    /// FlyBase ID (FBgn, FBtr, FBpp, FBti, FBsf) or unambiguous Dmel gene/insertion symbol.
+    /// FlyBase ID (FBgn, FBtr, FBpp, FBti, FBsf) or unambiguous Dmel gene/insertion symbol, synonym, or CG/CR annotation ID.
     pub id: Option<String>,
     /// Genomic region on a chromosome arm (1-based inclusive, max 500 kb).
     pub region: Option<Region>,
@@ -282,7 +284,7 @@ async fn run_bulk(
 impl FlyBaseServer {
     #[tool(
         name = "get_sequence",
-        description = "Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs)."
+        description = "Return FASTA sequence for a FlyBase ID, symbol, synonym, or CG/CR/GA annotation ID (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs)."
     )]
     pub async fn get_sequence(
         &self,
@@ -362,9 +364,26 @@ impl FlyBaseServer {
             (Some(raw_id), None) => {
                 let norm = normalize_fb_prefix(raw_id.trim()).into_owned();
                 let id = if looks_like_fb_id(&norm) {
-                    norm
+                    let st = resolve_ids(&self.chado, T, std::slice::from_ref(&norm))
+                        .await?
+                        .remove(0);
+                    match st.status {
+                        "current" | "updated" => st.current_ids[0].clone(),
+                        "split" => {
+                            return Err(ToolError::InvalidInput {
+                                tool: T,
+                                arg: "id",
+                                message: format!(
+                                    "{norm} was split into {}; pick one",
+                                    st.current_ids.join(", ")
+                                ),
+                            });
+                        }
+                        _ => norm,
+                    }
                 } else {
-                    const SEQ_CLASSES: &[&str] = &["gene", "insertion"];
+                    const SEQ_CLASSES: &[&str] =
+                        &["gene", "transcript", "polypeptide", "insertion"];
                     match resolve_symbol_to_id(
                         &self.chado,
                         T,

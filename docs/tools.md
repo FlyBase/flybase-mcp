@@ -82,7 +82,7 @@ Bulk download report_fields (default), website_fields (exact website Batch Downl
     },
     "ids": {
       "default": [],
-      "description": "Up to 50,000 FlyBase IDs (or unambiguous Dmel symbols in report_fields / record_cross_references / precomputed_files).",
+      "description": "Up to 50,000 FlyBase IDs (or unambiguous Dmel symbols, synonyms, or CG/CR IDs in report_fields; symbols in record_cross_references / precomputed_files).",
       "items": {
         "type": "string"
       },
@@ -913,7 +913,7 @@ Find alleles associated with released expression patterns by stage, anatomy, sub
   "additionalProperties": false,
   "properties": {
     "allele_id": {
-      "description": "Restrict to results supported by this associated FBal.",
+      "description": "Restrict to results supported by this associated FBal ID or unambiguous Dmel allele symbol/synonym.",
       "type": [
         "string",
         "null"
@@ -1000,14 +1000,14 @@ Find alleles associated with released expression patterns by stage, anatomy, sub
 
 ## `get_disease_models`
 
-Human disease models for a gene, allele (ID or unambiguous Dmel symbol), FBhh entry, or DOID term: Disease Ontology annotations, qualifiers, evidence, references, disease-variant alleles, and FBhh entries. Use get_orthologs for human orthologs.
+Human disease models for a gene, allele (ID or unambiguous Dmel symbol, synonym, or CG/CR ID), FBhh entry, or DOID term: Disease Ontology annotations, qualifiers, evidence, references, disease-variant alleles, and FBhh entries. Use get_orthologs for human orthologs.
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "Gene (FBgn), allele (FBal), disease model (FBhh), DOID term (DOID:162), or unambiguous Dmel gene/allele symbol.",
+      "description": "Gene (FBgn), allele (FBal), disease model (FBhh), DOID term (DOID:162), or unambiguous Dmel gene/allele symbol, synonym, or CG/CR ID.",
       "type": "string"
     },
     "limit": {
@@ -1036,14 +1036,14 @@ Human disease models for a gene, allele (ID or unambiguous Dmel symbol), FBhh en
 
 ## `get_gene_groups_and_pathways`
 
-For a gene (FBgn or unambiguous Dmel symbol): its gene groups and signaling pathways. For an FBgg group/pathway: description, members, and hierarchy.
+For a gene (FBgn or unambiguous Dmel symbol, synonym, or CG/CR ID): its gene groups and signaling pathways. For an FBgg group/pathway: description, members, and hierarchy.
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "Gene (FBgn or unambiguous Dmel symbol) or gene group/pathway ID (FBgg).",
+      "description": "Gene (FBgn or unambiguous Dmel symbol, synonym, or CG/CR ID) or gene group/pathway ID (FBgg).",
       "type": "string"
     },
     "limit": {
@@ -1083,7 +1083,7 @@ Get FlyBase Helpmail contact info (pre-selected to Subject: 'MCP server'), live 
 
 ## `get_interactions`
 
-Physical (protein-protein) and genetic interactions for a gene or allele (ID or unambiguous Dmel symbol). Default detail=summary groups repeated assays by partner; pass detail=full for per-assay detection methods and curator comments. One hop only.
+Physical (protein-protein) and genetic interactions for a gene or allele (ID or unambiguous Dmel symbol, synonym, or CG/CR ID). Default detail=summary groups repeated assays by partner; pass detail=full for per-assay detection methods and curator comments. One hop only.
 
 ```json
 {
@@ -1105,7 +1105,7 @@ Physical (protein-protein) and genetic interactions for a gene or allele (ID or 
       "description": "summary (default: partner-grouped counts/refs) or full (per-assay rows with detection/comments)."
     },
     "id": {
-      "description": "Gene (FBgn) or allele (FBal) ID, or unambiguous Dmel symbol (e.g. dpp, Notch).",
+      "description": "Gene (FBgn) or allele (FBal) ID, or unambiguous Dmel symbol, synonym, or CG/CR ID (e.g. dpp, rut, Notch).",
       "type": "string"
     },
     "kind": {
@@ -1150,7 +1150,7 @@ Physical (protein-protein) and genetic interactions for a gene or allele (ID or 
 
 ## `get_orthologs`
 
-DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol) across model organisms and human, or fly orthologs of a human gene (symbol or HGNC ID) with OMIM phenotypes. Pass include_methods=true for algorithm names; use search_homologs for score/max_score fractions.
+DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol, synonym, or CG/CR annotation ID) across model organisms and human, or fly orthologs of a human gene (symbol or HGNC ID) with OMIM phenotypes. Pass include_methods=true for algorithm names; use search_homologs for score/max_score fractions.
 
 ```json
 {
@@ -1164,7 +1164,7 @@ DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol) across model org
       ]
     },
     "id": {
-      "description": "Fly gene (FBgn or Dmel symbol like dpp), or human gene (symbol like NOTCH1 or HGNC:7881).",
+      "description": "Fly gene (FBgn or Dmel symbol/synonym/CG ID like dpp, rut, CG9533), or human gene (symbol like NOTCH1 or HGNC:7881).",
       "type": "string"
     },
     "include_methods": {
@@ -1218,14 +1218,14 @@ DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol) across model org
 
 ## `get_report`
 
-Return FlyBase report page data for an ID or unambiguous Dmel symbol. Supported: genes, alleles, insertions, constructs, experimental tools (FBto), transcripts, polypeptides, aberrations, balancers, stocks, references, gene groups, disease models, cell lines, strains, libraries, vocabulary terms (GO, FBbt, FBcv, FBdv, FBsv, DOID, SO, MI, FBbi, CHEBI), clones, sequence features, natural transposons, chemicals, ortholog genes, split system combinations, plasmids, molecular segments, images, physical interactions. Includes gene expression/RNA-seq/proteome/ribbons, protein_domains, genetic_toolkit, variant_consequences, and aberration breakpoints. Pass list_options=true to see default, optional, and pageable sections; request one pageable section with next_offset to page.
+Return FlyBase report page data for an ID or unambiguous Dmel symbol, synonym, or CG/CR annotation ID. Supported: genes, alleles, insertions, constructs, experimental tools (FBto), transcripts, polypeptides, aberrations, balancers, stocks, references, gene groups, disease models, cell lines, strains, libraries, vocabulary terms (GO, FBbt, FBcv, FBdv, FBsv, DOID, SO, MI, FBbi, CHEBI), clones, sequence features, natural transposons, chemicals, ortholog genes, split system combinations, plasmids, molecular segments, images, physical interactions. Includes gene expression/RNA-seq/proteome/ribbons, protein_domains, genetic_toolkit, variant_consequences, and aberration breakpoints. Pass list_options=true to see default, optional, and pageable sections; request one pageable section with next_offset to page.
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "FlyBase ID (incl. secondary/obsolete) or unambiguous Dmel symbol (e.g. dpp, Notch). With list_options=true, also accepts a type name like \"gene\".",
+      "description": "FlyBase ID (incl. secondary/obsolete) or unambiguous Dmel symbol, synonym, or CG/CR annotation ID (e.g. dpp, Notch, rut, CG9533). With list_options=true, also accepts a type name like \"gene\".",
       "type": "string"
     },
     "library_feature_class": {
@@ -1278,7 +1278,7 @@ Return FlyBase report page data for an ID or unambiguous Dmel symbol. Supported:
 
 ## `get_sequence`
 
-Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs).
+Return FASTA sequence for a FlyBase ID, symbol, synonym, or CG/CR/GA annotation ID (gene span, transcripts, CDS, protein, UTRs, introns, insertion flanks) or genomic region(s) (max 500 kb/region; up to 50 bulk Dmel regions or direct FBgn/FBtr/FBpp IDs of one class returning their direct kind only — use single `id` for symbols, CDS/protein from FBgn, or padding). For CDS/UTR/intron/protein of one isoform, pass parent FBgn with kind and transcript_id. Use source=sequence_downloader for native FASTA headers/accessions (up to 8 IDs).
 
 ```json
 {
@@ -1321,7 +1321,7 @@ Return FASTA sequence for a FlyBase ID/symbol (gene span, transcripts, CDS, prot
   "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "FlyBase ID (FBgn, FBtr, FBpp, FBti, FBsf) or unambiguous Dmel gene/insertion symbol.",
+      "description": "FlyBase ID (FBgn, FBtr, FBpp, FBti, FBsf) or unambiguous Dmel gene/insertion symbol, synonym, or CG/CR annotation ID.",
       "type": [
         "string",
         "null"
@@ -1446,7 +1446,7 @@ Fly stocks from Bloomington, Kyoto, VDRC, NIG-Fly, Korea, FlyORF, and NDSSC for 
       ]
     },
     "id": {
-      "description": "Gene, allele, insertion, aberration, balancer, construct, or stock ID (or unambiguous Dmel symbol like dpp, Notch, FM7c).",
+      "description": "Gene, allele, insertion, aberration, balancer, construct, or stock ID (or unambiguous Dmel symbol, synonym, or CG/CR ID like dpp, rut, Notch, FM7c).",
       "type": "string"
     },
     "include_split_systems": {
@@ -1533,7 +1533,7 @@ Full report for a vocabulary term ID (GO, FBbt, FBcv, FBdv, FBsv, DOID, SO, MI, 
       "description": "Exact-term view: direct_fields, statements, records, or go_evidence. Omit for term report."
     },
     "gene_id": {
-      "description": "Optional FBgn primary ID filter for go_evidence view.",
+      "description": "Optional FBgn ID or unambiguous Dmel gene symbol, synonym, or CG/CR ID filter for go_evidence view.",
       "type": [
         "string",
         "null"
@@ -1618,14 +1618,14 @@ Read a FlyBase wiki help page as plain text (markup removed) with its section li
 
 ## `go_ribbon`
 
-Compare 1–100 genes using the FlyBase GO Ribbon Stack (FBgn IDs or unambiguous Dmel gene symbols). Returns goslim_flybase categories (MF/BP/CC) and per-gene annotation counts; page with next_offset. For individual GO annotation evidence, use get_report(sections=["go_full"]).
+Compare 1–100 genes using the FlyBase GO Ribbon Stack (FBgn IDs or unambiguous Dmel gene symbols, synonyms, or CG/CR annotation IDs). Returns goslim_flybase categories (MF/BP/CC) and per-gene annotation counts; page with next_offset. For individual GO annotation evidence, use get_report(sections=["go_full"]).
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "ids": {
-      "description": "1–100 FlyBase gene IDs (FBgn) or unambiguous Dmel gene symbols.",
+      "description": "1–100 FlyBase gene IDs (FBgn) or unambiguous Dmel gene symbols, synonyms, or CG/CR annotation IDs.",
       "items": {
         "type": "string"
       },
@@ -1761,7 +1761,7 @@ Read native FlyBase HitList values for selected record or ontology IDs. Use list
 
 ## `interaction_network`
 
-Build a FlyBase Interaction Browser graph from FBgn genes or FBal alleles (physical PPI for genes; enhancement/suppression for genes or alleles). Edges carry from, to, effect (ppi/enh/sup). Use feature to restrict expansion to one phenotype label (pass include_features=true for the full label map). Use get_interactions for assay evidence and citations.
+Build a FlyBase Interaction Browser graph from FBgn genes or FBal alleles, or unambiguous Dmel gene/allele symbols, synonyms, or CG/CR annotation IDs (physical PPI for genes; enhancement/suppression for genes or alleles). Edges carry from, to, effect (ppi/enh/sup). Use feature to restrict expansion to one phenotype label (pass include_features=true for the full label map). Use get_interactions for assay evidence and citations.
 
 ```json
 {
@@ -1793,7 +1793,7 @@ Build a FlyBase Interaction Browser graph from FBgn genes or FBal alleles (physi
       ]
     },
     "ids": {
-      "description": "1-100 exact FBgn gene or FBal allele IDs of one class.",
+      "description": "1-100 FBgn gene or FBal allele IDs (or unambiguous Dmel gene/allele symbols, synonyms, or CG/CR IDs) of one class.",
       "items": {
         "type": "string"
       },
@@ -1946,7 +1946,7 @@ List genome features overlapping a 1-based inclusive range or located FlyBase fe
       ]
     },
     "id": {
-      "description": "Located FlyBase ID (FBgn/FBti/FBtr/FBsf...) or synteny block ID (e.g. syntenic_block:1015). Provide this or `region`.",
+      "description": "Located FlyBase ID (FBgn/FBti/FBtr/FBsf...), unambiguous Dmel gene/insertion symbol, synonym, or CG/CR ID (chado), or synteny block ID (e.g. syntenic_block:1015). Provide this or `region`.",
       "type": [
         "string",
         "null"
@@ -2149,7 +2149,7 @@ Count categories of a FlyBase HitList field across selected records of one class
 
 ## `resolve`
 
-Resolve a FlyBase symbol, full name, synonym, stock number, secondary/obsolete ID, publication DOI, or Virtual Fly Brain image ID (VFB_...) to current FlyBase ID(s). Use `search` for free text or `validate_ids` for batches.
+Resolve a FlyBase symbol, full name, synonym, CG/CR/GA annotation ID, stock number, secondary/obsolete ID, publication DOI, or Virtual Fly Brain image ID (VFB_...) to current FlyBase ID(s). Use `search` for free text or `validate_ids` for batches.
 
 ```json
 {
@@ -2192,7 +2192,7 @@ Resolve a FlyBase symbol, full name, synonym, stock number, secondary/obsolete I
       ]
     },
     "query": {
-      "description": "Symbol (N, dpp, w[1118]), full name (Notch), synonym, FlyBase ID (incl. obsolete/secondary), DOI, or VFB image ID (VFB_...).",
+      "description": "Symbol (N, dpp, w[1118]), full name (Notch), synonym (rut, err), annotation ID (CG9533), FlyBase ID (incl. obsolete/secondary), DOI, or VFB image ID (VFB_...).",
       "type": "string"
     },
     "species": {
@@ -2477,7 +2477,7 @@ Rank D. melanogaster genes by Pearson correlation across a dataset. With express
       ]
     },
     "id": {
-      "description": "Gene ID (FBgn) or unambiguous Dmel gene symbol (required unless list_options=true).",
+      "description": "Gene ID (FBgn) or unambiguous Dmel gene symbol, synonym, or CG/CR annotation ID (required unless list_options=true).",
       "type": [
         "string",
         "null"
@@ -2836,14 +2836,14 @@ Search the FlyBase wiki: help pages and field-by-field guides to FlyBase reports
 
 ## `validate_ids`
 
-Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols, full names, exact-case synonyms, FlyBase annotation IDs (CG/CR), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name.
+Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), symbols, full names, synonyms (exact-case preferred), FlyBase annotation IDs (CG/CR/GA), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name.
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
     "ids": {
-      "description": "IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR), or external IDs (up to 50,000 standard; 1,000 website).",
+      "description": "IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR/GA), or external IDs (up to 50,000 standard; 1,000 website).",
       "items": {
         "type": "string"
       },

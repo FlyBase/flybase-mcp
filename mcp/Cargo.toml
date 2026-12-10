@@ -1,6 +1,6 @@
 [package]
 name = "flybase-mcp"
-version = "1.2.7"
+version = "1.2.8"
 edition = "2024"
 license = "MIT"
 description = "Hosted MCP server for FlyBase data"

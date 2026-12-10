@@ -161,7 +161,7 @@ pub struct SimilarGenesParams {
     pub method: Option<SimilarityMethod>,
     /// expression_bins: >=2 distinct 1-based positions in expression_bin_samples.
     pub sample_indices: Option<Vec<usize>>,
-    /// Gene ID (FBgn) or unambiguous Dmel gene symbol (required unless list_options=true).
+    /// Gene ID (FBgn) or unambiguous Dmel gene symbol, synonym, or CG/CR annotation ID (required unless list_options=true).
     pub id: Option<String>,
     /// Dataset from list_options=true (required unless list_options=true).
     pub dataset: Option<String>,
@@ -414,7 +414,24 @@ impl FlyBaseServer {
             && norm.len() == 11
             && norm[4..].bytes().all(|b| b.is_ascii_digit())
         {
-            norm
+            let st =
+                crate::tools::resolve::resolve_ids(&self.chado, T, std::slice::from_ref(&norm))
+                    .await?
+                    .remove(0);
+            match st.status {
+                "current" | "updated" => st.current_ids[0].clone(),
+                "split" => {
+                    return Err(ToolError::InvalidInput {
+                        tool: T,
+                        arg: "id",
+                        message: format!(
+                            "{norm} was split into {}; pick one",
+                            st.current_ids.join(", ")
+                        ),
+                    });
+                }
+                _ => norm,
+            }
         } else {
             match crate::tools::resolve::resolve_symbol_to_id(
                 &self.chado,

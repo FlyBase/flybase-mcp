@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
-    /// FlyBase ID (incl. secondary/obsolete) or unambiguous Dmel symbol (e.g. dpp, Notch). With list_options=true, also accepts a type name like "gene".
+    /// FlyBase ID (incl. secondary/obsolete) or unambiguous Dmel symbol, synonym, or CG/CR annotation ID (e.g. dpp, Notch, rut, CG9533). With list_options=true, also accepts a type name like "gene".
     pub id: String,
     /// Section names to return (omit or pass ["summary"] for default overview). Call list_options=true or find_capabilities for valid names.
     pub sections: Option<Vec<String>>,
@@ -38,7 +38,7 @@ pub struct ReportParams {
 impl FlyBaseServer {
     #[tool(
         name = "get_report",
-        description = "Return FlyBase report page data for an ID or unambiguous Dmel symbol. Supported: genes, alleles, insertions, constructs, experimental tools (FBto), transcripts, polypeptides, aberrations, balancers, stocks, references, gene groups, disease models, cell lines, strains, libraries, vocabulary terms (GO, FBbt, FBcv, FBdv, FBsv, DOID, SO, MI, FBbi, CHEBI), clones, sequence features, natural transposons, chemicals, ortholog genes, split system combinations, plasmids, molecular segments, images, physical interactions. Includes gene expression/RNA-seq/proteome/ribbons, protein_domains, genetic_toolkit, variant_consequences, and aberration breakpoints. Pass list_options=true to see default, optional, and pageable sections; request one pageable section with next_offset to page."
+        description = "Return FlyBase report page data for an ID or unambiguous Dmel symbol, synonym, or CG/CR annotation ID. Supported: genes, alleles, insertions, constructs, experimental tools (FBto), transcripts, polypeptides, aberrations, balancers, stocks, references, gene groups, disease models, cell lines, strains, libraries, vocabulary terms (GO, FBbt, FBcv, FBdv, FBsv, DOID, SO, MI, FBbi, CHEBI), clones, sequence features, natural transposons, chemicals, ortholog genes, split system combinations, plasmids, molecular segments, images, physical interactions. Includes gene expression/RNA-seq/proteome/ribbons, protein_domains, genetic_toolkit, variant_consequences, and aberration breakpoints. Pass list_options=true to see default, optional, and pageable sections; request one pageable section with next_offset to page."
     )]
     pub async fn get_report(
         &self,

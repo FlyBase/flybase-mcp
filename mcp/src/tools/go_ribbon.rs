@@ -4,7 +4,7 @@ use crate::{
     limits::{Limits, MAX_JSON_BYTES},
     output::{Envelope, complete},
     server::FlyBaseServer,
-    tools::resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_symbols_batch},
+    tools::resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbols_batch},
 };
 use rmcp::{
     ErrorData, handler::server::wrapper::Parameters, model::CallToolResult, tool, tool_router,
@@ -31,7 +31,7 @@ const ASPECTS: [(&str, &str); 3] = [
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GoRibbonParams {
-    /// 1–100 FlyBase gene IDs (FBgn) or unambiguous Dmel gene symbols.
+    /// 1–100 FlyBase gene IDs (FBgn) or unambiguous Dmel gene symbols, synonyms, or CG/CR annotation IDs.
     #[schemars(length(min = 1, max = 100))]
     pub ids: Vec<String>,
     /// Unique genes to skip (follow next_offset with the same ids).
@@ -271,7 +271,7 @@ fn ribbon_page(ribbon: &Ribbon, offset: usize, limit: usize) -> ToolResult<&[Sub
 impl FlyBaseServer {
     #[tool(
         name = "go_ribbon",
-        description = "Compare 1–100 genes using the FlyBase GO Ribbon Stack (FBgn IDs or unambiguous Dmel gene symbols). Returns goslim_flybase categories (MF/BP/CC) and per-gene annotation counts; page with next_offset. For individual GO annotation evidence, use get_report(sections=[\"go_full\"])."
+        description = "Compare 1–100 genes using the FlyBase GO Ribbon Stack (FBgn IDs or unambiguous Dmel gene symbols, synonyms, or CG/CR annotation IDs). Returns goslim_flybase categories (MF/BP/CC) and per-gene annotation counts; page with next_offset. For individual GO annotation evidence, use get_report(sections=[\"go_full\"])."
     )]
     pub async fn go_ribbon(
         &self,
@@ -282,15 +282,27 @@ impl FlyBaseServer {
             if p.ids.is_empty() || p.ids.len() > MAX_IDS {
                 return Err(invalid("ids", "choose between 1 and 100 FlyBase gene IDs"));
             }
+            let limit = p.limit.unwrap_or(10);
+            if !(1..=MAX_IDS).contains(&limit) {
+                return Err(invalid("limit", "limit must be between 1 and 100"));
+            }
             let mut normalized = Vec::with_capacity(p.ids.len());
+            let mut fbgn_inputs = Vec::new();
             let mut to_resolve = Vec::new();
             for raw in p.ids {
                 let trimmed = raw.trim();
+                if trimmed.is_empty() || trimmed.len() > 200 {
+                    return Err(invalid(
+                        "ids",
+                        "each ID or symbol must be 1 to 200 bytes",
+                    ));
+                }
                 let norm = normalize_fb_prefix(trimmed).into_owned();
                 let is_valid_fbgn = norm
                     .strip_prefix("FBgn")
                     .is_some_and(|d| d.len() == 7 && d.bytes().all(|b| b.is_ascii_digit()));
                 if is_valid_fbgn {
+                    fbgn_inputs.push(norm.clone());
                     normalized.push((norm, true));
                 } else if looks_like_fb_id(&norm) {
                     return Err(invalid(
@@ -302,25 +314,57 @@ impl FlyBaseServer {
                     normalized.push((trimmed.to_string(), false));
                 }
             }
-            let symbol_map = if to_resolve.is_empty() {
-                std::collections::HashMap::new()
+            let (fbgn_map, symbol_map) = if fbgn_inputs.is_empty() && to_resolve.is_empty() {
+                (
+                    std::collections::HashMap::new(),
+                    std::collections::HashMap::new(),
+                )
             } else {
                 let _db_permit = self.limits.light(TOOL).await?;
-                resolve_symbols_batch(
-                    &self.chado,
-                    TOOL,
-                    "ids",
-                    &to_resolve,
-                    Some("Dmel"),
-                    Some(&["gene"]),
-                    false,
-                )
-                .await?
+                let mut fbgn_map = std::collections::HashMap::new();
+                if !fbgn_inputs.is_empty() {
+                    fbgn_inputs.sort();
+                    fbgn_inputs.dedup();
+                    for st in resolve_ids(&self.chado, TOOL, &fbgn_inputs).await? {
+                        match st.status {
+                            "current" | "updated" => {
+                                fbgn_map.insert(st.input, st.current_ids[0].clone());
+                            }
+                            "split" => {
+                                return Err(ToolError::InvalidInput {
+                                    tool: TOOL,
+                                    arg: "ids",
+                                    message: format!(
+                                        "{} was split into {}; pick one",
+                                        st.input,
+                                        st.current_ids.join(", ")
+                                    ),
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                let symbol_map = if to_resolve.is_empty() {
+                    std::collections::HashMap::new()
+                } else {
+                    resolve_symbols_batch(
+                        &self.chado,
+                        TOOL,
+                        "ids",
+                        &to_resolve,
+                        Some("Dmel"),
+                        Some(&["gene"]),
+                        false,
+                    )
+                    .await?
+                };
+                (fbgn_map, symbol_map)
             };
             let mut resolved_ids = Vec::with_capacity(normalized.len());
             for (item, is_fbgn) in normalized {
                 if is_fbgn {
-                    resolved_ids.push(item);
+                    resolved_ids.push(fbgn_map.get(&item).cloned().unwrap_or(item));
                 } else {
                     let fbgn = symbol_map.get(&item).cloned().ok_or_else(|| {
                         ToolError::NotFound {
@@ -340,10 +384,6 @@ impl FlyBaseServer {
                     "offset",
                     "offset may not exceed the number of unique gene IDs",
                 ));
-            }
-            let limit = p.limit.unwrap_or(10);
-            if !(1..=MAX_IDS).contains(&limit) {
-                return Err(invalid("limit", "limit must be between 1 and 100"));
             }
             let ribbon = ribbon_data(&self.release, ids, &self.limits).await?;
             let page = ribbon_page(&ribbon, offset, limit)?;

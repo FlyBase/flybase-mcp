@@ -38,7 +38,7 @@ pub enum InteractionDetail {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InteractionsParams {
-    /// Gene (FBgn) or allele (FBal) ID, or unambiguous Dmel symbol (e.g. dpp, Notch).
+    /// Gene (FBgn) or allele (FBal) ID, or unambiguous Dmel symbol, synonym, or CG/CR ID (e.g. dpp, rut, Notch).
     pub id: String,
     /// physical, genetic, or both (default both).
     pub kind: Option<Kind>,
@@ -58,7 +58,7 @@ fn opt_str(r: &tokio_postgres::Row, col: &str) -> Option<String> {
 impl FlyBaseServer {
     #[tool(
         name = "get_interactions",
-        description = "Physical (protein-protein) and genetic interactions for a gene or allele (ID or unambiguous Dmel symbol). Default detail=summary groups repeated assays by partner; pass detail=full for per-assay detection methods and curator comments. One hop only."
+        description = "Physical (protein-protein) and genetic interactions for a gene or allele (ID or unambiguous Dmel symbol, synonym, or CG/CR ID). Default detail=summary groups repeated assays by partner; pass detail=full for per-assay detection methods and curator comments. One hop only."
     )]
     pub async fn get_interactions(
         &self,

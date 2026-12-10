@@ -7,7 +7,7 @@ use crate::{
     report::jbrowse_link,
     server::FlyBaseServer,
     tools::{
-        resolve::{looks_like_fb_id, normalize_fb_prefix},
+        resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbol_to_id},
         search::MAX_OFFSET,
         sequence::{MAX_REGION, Region},
     },
@@ -160,7 +160,7 @@ pub struct MapParams {
     pub include_overlaps: Option<bool>,
     /// 1-based inclusive genomic range (500 kb max for chado; omit strand for feature_mapper).
     pub region: Option<Region>,
-    /// Located FlyBase ID (FBgn/FBti/FBtr/FBsf...) or synteny block ID (e.g. syntenic_block:1015). Provide this or `region`.
+    /// Located FlyBase ID (FBgn/FBti/FBtr/FBsf...), unambiguous Dmel gene/insertion symbol, synonym, or CG/CR ID (chado), or synteny block ID (e.g. syntenic_block:1015). Provide this or `region`.
     pub id: Option<String>,
     /// Feature types to return (default gene, mrna, insertion).
     pub feature_types: Option<Vec<FeatureType>>,
@@ -374,15 +374,51 @@ impl FlyBaseServer {
                 }
                 Range::from_region(species, &r, padding)
             }
-            (None, Some(id)) => {
-                let id = normalize_fb_prefix(id.trim()).into_owned();
-                if !looks_like_fb_id(&id) {
-                    return Err(ToolError::InvalidInput {
-                        tool: T,
-                        arg: "id",
-                        message: format!("'{id}' is not a FlyBase ID; use resolve first"),
-                    });
-                }
+            (None, Some(raw_id)) => {
+                let norm = normalize_fb_prefix(raw_id.trim()).into_owned();
+                let id = if looks_like_fb_id(&norm) {
+                    let st = resolve_ids(&self.chado, T, std::slice::from_ref(&norm))
+                        .await?
+                        .remove(0);
+                    match st.status {
+                        "current" | "updated" => st.current_ids[0].clone(),
+                        "split" => {
+                            return Err(ToolError::InvalidInput {
+                                tool: T,
+                                arg: "id",
+                                message: format!(
+                                    "{norm} was split into {}; pick one",
+                                    st.current_ids.join(", ")
+                                ),
+                            });
+                        }
+                        _ => norm,
+                    }
+                } else {
+                    const MAP_CLASSES: &[&str] = &["gene", "transcript", "insertion"];
+                    match resolve_symbol_to_id(
+                        &self.chado,
+                        T,
+                        "id",
+                        &norm,
+                        Some("Dmel"),
+                        Some(MAP_CLASSES),
+                        false,
+                    )
+                    .await?
+                    {
+                        Some(resolved) => resolved,
+                        None => {
+                            return Err(ToolError::InvalidInput {
+                                tool: T,
+                                arg: "id",
+                                message: format!(
+                                    "'{norm}' is not a FlyBase ID or unambiguous Dmel gene/insertion symbol; use resolve first"
+                                ),
+                            });
+                        }
+                    }
+                };
                 let rows = self
                     .chado
                     .query(T, "sequence/gene_location", &[&id])

@@ -3,6 +3,7 @@ use crate::{
     error::{ToolError, ToolResult},
     output::{Envelope, complete},
     server::FlyBaseServer,
+    tools::resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbols_batch},
 };
 use rmcp::{
     ErrorData, handler::server::wrapper::Parameters, model::CallToolResult, tool, tool_router,
@@ -18,7 +19,7 @@ const MAX_PAGE: usize = 500;
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InteractionNetworkParams {
-    /// 1-100 exact FBgn gene or FBal allele IDs of one class.
+    /// 1-100 FBgn gene or FBal allele IDs (or unambiguous Dmel gene/allele symbols, synonyms, or CG/CR IDs) of one class.
     #[schemars(length(min = 1, max = 100))]
     pub ids: Option<Vec<String>>,
     /// physical (FBgn only) or enhancement / suppression / enhancement_suppression (FBgn or FBal).
@@ -176,7 +177,7 @@ fn page(
 impl FlyBaseServer {
     #[tool(
         name = "interaction_network",
-        description = "Build a FlyBase Interaction Browser graph from FBgn genes or FBal alleles (physical PPI for genes; enhancement/suppression for genes or alleles). Edges carry from, to, effect (ppi/enh/sup). Use feature to restrict expansion to one phenotype label (pass include_features=true for the full label map). Use get_interactions for assay evidence and citations."
+        description = "Build a FlyBase Interaction Browser graph from FBgn genes or FBal alleles, or unambiguous Dmel gene/allele symbols, synonyms, or CG/CR annotation IDs (physical PPI for genes; enhancement/suppression for genes or alleles). Edges carry from, to, effect (ppi/enh/sup). Use feature to restrict expansion to one phenotype label (pass include_features=true for the full label map). Use get_interactions for assay evidence and citations."
     )]
     pub async fn interaction_network(
         &self,
@@ -227,7 +228,13 @@ impl FlyBaseServer {
             let mode = p
                 .mode
                 .ok_or_else(|| invalid("mode", "choose a mode from list_options"))?;
-            let ids = selected(p.ids.unwrap_or_default(), mode)?;
+            let raw_ids = p.ids.unwrap_or_default();
+            if !(1..=MAX_SELECTION).contains(&raw_ids.len()) {
+                return Err(invalid(
+                    "ids",
+                    "submit 1 to 100 FlyBase gene/allele IDs or unambiguous Dmel symbols including repeats",
+                ));
+            }
             if p.depth.is_some_and(|depth| depth > 2) {
                 return Err(invalid("depth", "use a depth from 0 to 2"));
             }
@@ -264,10 +271,106 @@ impl FlyBaseServer {
             if !(1..=MAX_PAGE).contains(&limit) {
                 return Err(invalid("limit", "request between 1 and 500 edges per page"));
             }
+            let mut normalized = Vec::with_capacity(raw_ids.len());
+            let mut fb_inputs = Vec::new();
+            let mut sym_inputs = Vec::new();
+            for raw in raw_ids {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() || trimmed.len() > 200 {
+                    return Err(invalid("ids", "each ID or symbol must be 1 to 200 bytes"));
+                }
+                let norm = normalize_fb_prefix(trimmed).into_owned();
+                if looks_like_fb_id(&norm) {
+                    if !matches!(norm.get(..4), Some("FBgn" | "FBal")) || norm.len() != 11 {
+                        return Err(invalid("ids", "use FBgn or FBal IDs of one class"));
+                    }
+                    if mode == NetworkMode::Physical && !norm.starts_with("FBgn") {
+                        return Err(invalid(
+                            "mode",
+                            "physical interaction networks require FBgn gene IDs",
+                        ));
+                    }
+                    fb_inputs.push(norm.clone());
+                    normalized.push((norm, true));
+                } else {
+                    sym_inputs.push(trimmed.to_string());
+                    normalized.push((trimmed.to_string(), false));
+                }
+            }
             let index = self
                 .interaction_network
                 .clone()
                 .ok_or_else(not_configured)?;
+            let (fb_map, sym_map) = if fb_inputs.is_empty() && sym_inputs.is_empty() {
+                (
+                    std::collections::HashMap::new(),
+                    std::collections::HashMap::new(),
+                )
+            } else {
+                let _db_permit = self.limits.light(TOOL).await?;
+                let mut fb_map = std::collections::HashMap::new();
+                if !fb_inputs.is_empty() {
+                    fb_inputs.sort();
+                    fb_inputs.dedup();
+                    for st in resolve_ids(&self.chado, TOOL, &fb_inputs).await? {
+                        match st.status {
+                            "current" | "updated" => {
+                                fb_map.insert(st.input, st.current_ids[0].clone());
+                            }
+                            "split" => {
+                                return Err(ToolError::InvalidInput {
+                                    tool: TOOL,
+                                    arg: "ids",
+                                    message: format!(
+                                        "{} was split into {}; pick one",
+                                        st.input,
+                                        st.current_ids.join(", ")
+                                    ),
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                let sym_map = if sym_inputs.is_empty() {
+                    std::collections::HashMap::new()
+                } else {
+                    let allowed: &[&str] = if mode == NetworkMode::Physical {
+                        &["gene"]
+                    } else {
+                        &["gene", "allele"]
+                    };
+                    resolve_symbols_batch(
+                        &self.chado,
+                        TOOL,
+                        "ids",
+                        &sym_inputs,
+                        Some("Dmel"),
+                        Some(allowed),
+                        false,
+                    )
+                    .await?
+                };
+                (fb_map, sym_map)
+            };
+            let mut resolved_ids = Vec::with_capacity(normalized.len());
+            for (item, is_fb) in normalized {
+                if is_fb {
+                    resolved_ids.push(fb_map.get(&item).cloned().unwrap_or(item));
+                } else {
+                    let resolved = sym_map.get(&item).cloned().ok_or_else(|| {
+                        ToolError::InvalidInput {
+                            tool: TOOL,
+                            arg: "ids",
+                            message: format!(
+                                "'{item}' is not a known FBgn/FBal ID or unambiguous Dmel symbol; use resolve or search"
+                            ),
+                        }
+                    })?;
+                    resolved_ids.push(resolved);
+                }
+            }
+            let ids = selected(resolved_ids, mode)?;
             let permit = self.limits.interaction_network(TOOL).await?;
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;

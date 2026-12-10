@@ -5,6 +5,7 @@ use crate::{
     limits::clamp_limit,
     output::{Envelope, cv_term_link},
     server::FlyBaseServer,
+    tools::resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbol_to_id},
 };
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
@@ -20,13 +21,6 @@ pub(super) async fn view(
     let accession = term
         .strip_prefix("GO:")
         .ok_or_else(|| invalid("term_id", "go_evidence requires a GO term"))?;
-    let valid_gene = |id: &str| {
-        id.strip_prefix("FBgn")
-            .is_some_and(|suffix| suffix.len() == 7 && suffix.bytes().all(|b| b.is_ascii_digit()))
-    };
-    if p.gene_id.as_deref().is_some_and(|id| !valid_gene(id)) {
-        return Err(invalid("gene_id", "provide a primary FBgn ID"));
-    }
     if p.go_qualifier.as_deref().is_some_and(|value| {
         value.is_empty()
             || value.len() > 80
@@ -37,6 +31,67 @@ pub(super) async fn view(
             "provide an exact GO qualifier such as involved_in",
         ));
     }
+    let valid_gene = |id: &str| {
+        id.strip_prefix("FBgn")
+            .is_some_and(|suffix| suffix.len() == 7 && suffix.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let resolved_gene_id = match p.gene_id.as_deref() {
+        None => None,
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() || trimmed.len() > 200 {
+                return Err(invalid(
+                    "gene_id",
+                    "provide an FBgn ID or unambiguous Dmel gene symbol (1 to 200 bytes)",
+                ));
+            }
+            let norm = normalize_fb_prefix(trimmed).into_owned();
+            if valid_gene(&norm) {
+                let st = resolve_ids(&server.chado, TOOL, std::slice::from_ref(&norm))
+                    .await?
+                    .remove(0);
+                match st.status {
+                    "current" | "updated" => Some(st.current_ids[0].clone()),
+                    "split" => {
+                        return Err(ToolError::InvalidInput {
+                            tool: TOOL,
+                            arg: "gene_id",
+                            message: format!(
+                                "{norm} was split into {}; pick one",
+                                st.current_ids.join(", ")
+                            ),
+                        });
+                    }
+                    _ => Some(norm),
+                }
+            } else if looks_like_fb_id(&norm) {
+                return Err(invalid(
+                    "gene_id",
+                    "provide an FBgn ID or unambiguous Dmel gene symbol",
+                ));
+            } else {
+                match resolve_symbol_to_id(
+                    &server.chado,
+                    TOOL,
+                    "gene_id",
+                    trimmed,
+                    Some("Dmel"),
+                    Some(&["gene"]),
+                    false,
+                )
+                .await?
+                {
+                    Some(resolved) => Some(resolved),
+                    None => {
+                        return Err(invalid(
+                            "gene_id",
+                            "provide an FBgn ID or unambiguous Dmel gene symbol, synonym, or CG/CR ID",
+                        ));
+                    }
+                }
+            }
+        }
+    };
     let offset = i64::from(p.offset.unwrap_or_default());
     let limit = clamp_limit(p.limit);
     let conn = server.chado.get(TOOL).await?;
@@ -56,7 +111,7 @@ pub(super) async fn view(
         "term/go_evidence",
         &[
             &cvterm_id,
-            &p.gene_id,
+            &resolved_gene_id,
             &p.go_qualifier,
             &p.negated,
             &fetch,

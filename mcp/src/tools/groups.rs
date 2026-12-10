@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GroupsParams {
-    /// Gene (FBgn or unambiguous Dmel symbol) or gene group/pathway ID (FBgg).
+    /// Gene (FBgn or unambiguous Dmel symbol, synonym, or CG/CR ID) or gene group/pathway ID (FBgg).
     pub id: String,
     /// Max members for a group (default 25, max 100).
     pub limit: Option<u32>,
@@ -32,7 +32,7 @@ pub struct GroupsParams {
 impl FlyBaseServer {
     #[tool(
         name = "get_gene_groups_and_pathways",
-        description = "For a gene (FBgn or unambiguous Dmel symbol): its gene groups and signaling pathways. For an FBgg group/pathway: description, members, and hierarchy."
+        description = "For a gene (FBgn or unambiguous Dmel symbol, synonym, or CG/CR ID): its gene groups and signaling pathways. For an FBgg group/pathway: description, members, and hierarchy."
     )]
     pub async fn get_gene_groups_and_pathways(
         &self,

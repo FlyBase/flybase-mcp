@@ -73,7 +73,7 @@ impl Provider {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StocksParams {
-    /// Gene, allele, insertion, aberration, balancer, construct, or stock ID (or unambiguous Dmel symbol like dpp, Notch, FM7c).
+    /// Gene, allele, insertion, aberration, balancer, construct, or stock ID (or unambiguous Dmel symbol, synonym, or CG/CR ID like dpp, rut, Notch, FM7c).
     pub id: String,
     /// GAL4 driver stocks only (ignored for a stock ID).
     pub gal4_only: Option<bool>,

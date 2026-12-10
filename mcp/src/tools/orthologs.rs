@@ -20,7 +20,7 @@ const ORTHOLOG_CAP: usize = 1000;
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OrthologsParams {
-    /// Fly gene (FBgn or Dmel symbol like dpp), or human gene (symbol like NOTCH1 or HGNC:7881).
+    /// Fly gene (FBgn or Dmel symbol/synonym/CG ID like dpp, rut, CG9533), or human gene (symbol like NOTCH1 or HGNC:7881).
     pub id: String,
     /// Species codes to keep (Hsap, Mmus, Drer, Cele, Scer, Dsim, ...). Default: all.
     pub species: Option<Vec<String>>,
@@ -81,7 +81,7 @@ impl Ortholog {
 impl FlyBaseServer {
     #[tool(
         name = "get_orthologs",
-        description = "DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol) across model organisms and human, or fly orthologs of a human gene (symbol or HGNC ID) with OMIM phenotypes. Pass include_methods=true for algorithm names; use search_homologs for score/max_score fractions."
+        description = "DIOPT and OrthoDB orthologs of a fly gene (FBgn or Dmel symbol, synonym, or CG/CR annotation ID) across model organisms and human, or fly orthologs of a human gene (symbol or HGNC ID) with OMIM phenotypes. Pass include_methods=true for algorithm names; use search_homologs for score/max_score fractions."
     )]
     pub async fn get_orthologs(
         &self,
@@ -170,13 +170,38 @@ impl FlyBaseServer {
                 &input
             }
             .to_string();
-            let h = Chado::query_on(&conn, T, "orthologs/human_gene", &[&acc])
-                .await?
-                .into_iter()
-                .next();
+            let h_rows = Chado::query_on(&conn, T, "orthologs/human_gene", &[&acc]).await?;
             if is_hgnc {
-                if let Some(row) = h {
-                    human_row = Some((row, acc));
+                let mut distinct_fbogs: Vec<tokio_postgres::Row> = Vec::new();
+                for row in h_rows {
+                    let id: &str = row.get("uniquename");
+                    if !distinct_fbogs
+                        .iter()
+                        .any(|r| r.get::<_, &str>("uniquename") == id)
+                    {
+                        distinct_fbogs.push(row);
+                    }
+                }
+                if distinct_fbogs.len() == 1 {
+                    human_row = Some((distinct_fbogs.remove(0), acc));
+                } else if distinct_fbogs.len() > 1 {
+                    let opts: Vec<String> = distinct_fbogs
+                        .iter()
+                        .take(5)
+                        .map(|r| {
+                            let id: String = r.get("uniquename");
+                            let sym: Option<String> = r.get("symbol");
+                            format!("{id} ({})", sym.as_deref().unwrap_or(&input))
+                        })
+                        .collect();
+                    return Err(ToolError::InvalidInput {
+                        tool: T,
+                        arg: "id",
+                        message: format!(
+                            "'{input}' matches multiple human ortholog records: {}",
+                            opts.join(", ")
+                        ),
+                    });
                 } else {
                     return Err(ToolError::NotFound {
                         tool: T,
@@ -186,8 +211,57 @@ impl FlyBaseServer {
                     });
                 }
             } else {
-                // Check exact-case Dmel gene symbol alongside the human lookup so colliding
-                // symbols (e.g. LRP1, CTCF, AGO1, BRCA2) are never silently hijacked.
+                // Separate exact-case human symbol matches (`Hsap\<input>`) from case-insensitive
+                // matches so an exact-case current Dmel symbol (e.g. `Adcy1`) is not hijacked by
+                // case-insensitive human `ADCY1`, while exact-case human `ADCY1`/`TP53`/`NOTCH1`
+                // still take precedence over case-insensitive or historical Dmel aliases.
+                let expected_hsap = format!("Hsap\\{input}");
+                let mut exact_human_rows: Vec<tokio_postgres::Row> = Vec::new();
+                let mut ci_human_rows: Vec<tokio_postgres::Row> = Vec::new();
+                for row in h_rows {
+                    let id: &str = row.get("uniquename");
+                    let is_exact = row
+                        .get::<_, Option<&str>>("symbol")
+                        .is_some_and(|s| s == expected_hsap);
+                    if is_exact {
+                        if !exact_human_rows
+                            .iter()
+                            .any(|r| r.get::<_, &str>("uniquename") == id)
+                        {
+                            exact_human_rows.push(row);
+                        }
+                    } else if !ci_human_rows
+                        .iter()
+                        .any(|r| r.get::<_, &str>("uniquename") == id)
+                    {
+                        ci_human_rows.push(row);
+                    }
+                }
+                let exact_human = match exact_human_rows.len() {
+                    0 => None,
+                    1 => Some(exact_human_rows.remove(0)),
+                    _ => {
+                        let opts: Vec<String> = exact_human_rows
+                            .iter()
+                            .take(5)
+                            .map(|r| {
+                                let id: String = r.get("uniquename");
+                                let sym: Option<String> = r.get("symbol");
+                                format!("{id} ({})", sym.as_deref().unwrap_or(&input))
+                            })
+                            .collect();
+                        return Err(ToolError::InvalidInput {
+                            tool: T,
+                            arg: "id",
+                            message: format!(
+                                "'{input}' matches multiple human ortholog records: {}",
+                                opts.join(", ")
+                            ),
+                        });
+                    }
+                };
+                // Check exact-case current Dmel gene symbol alongside the exact human lookup so
+                // colliding symbols (e.g. LRP1, CTCF, AGO1, BRCA2) are never silently hijacked.
                 drop(conn);
                 let exact_dmel = resolve_symbol_to_id(
                     &self.chado,
@@ -199,14 +273,14 @@ impl FlyBaseServer {
                     true,
                 )
                 .await?;
-                match (exact_dmel, h) {
+                let wants_dmel_only = species_filter
+                    .as_ref()
+                    .is_some_and(|s| !s.is_empty() && s.iter().all(|x| x == "Dmel"));
+                let wants_non_dmel_only = species_filter
+                    .as_ref()
+                    .is_some_and(|s| !s.is_empty() && !s.iter().any(|x| x == "Dmel"));
+                match (exact_dmel, exact_human) {
                     (Some(fbgn), Some(h_row)) => {
-                        let wants_dmel_only = species_filter
-                            .as_ref()
-                            .is_some_and(|s| !s.is_empty() && s.iter().all(|x| x == "Dmel"));
-                        let wants_non_dmel_only = species_filter
-                            .as_ref()
-                            .is_some_and(|s| !s.is_empty() && !s.iter().any(|x| x == "Dmel"));
                         if wants_dmel_only {
                             human_row = Some((h_row, acc));
                         } else if wants_non_dmel_only {
@@ -242,8 +316,32 @@ impl FlyBaseServer {
                         human_row = Some((h_row, acc));
                     }
                     (None, None) => {
-                        // Case-insensitive Dmel gene fallback (e.g. "Notch", "wingless").
-                        if let Some(fbgn) = resolve_symbol_to_id(
+                        // Case-insensitive human symbols (e.g. `notch1`, `tp53`) take precedence
+                        // over historical/wrong-case Dmel aliases unless the caller explicitly
+                        // restricted output species to non-Dmel (fly->other orthologs only).
+                        if !wants_non_dmel_only && !ci_human_rows.is_empty() {
+                            if ci_human_rows.len() == 1 {
+                                human_row = Some((ci_human_rows.remove(0), acc));
+                            } else {
+                                let opts: Vec<String> = ci_human_rows
+                                    .iter()
+                                    .take(5)
+                                    .map(|r| {
+                                        let id: String = r.get("uniquename");
+                                        let sym: Option<String> = r.get("symbol");
+                                        format!("{id} ({})", sym.as_deref().unwrap_or(&input))
+                                    })
+                                    .collect();
+                                return Err(ToolError::InvalidInput {
+                                    tool: T,
+                                    arg: "id",
+                                    message: format!(
+                                        "'{input}' matches multiple human ortholog records: {}",
+                                        opts.join(", ")
+                                    ),
+                                });
+                            }
+                        } else if let Some(fbgn) = resolve_symbol_to_id(
                             &self.chado,
                             T,
                             "id",
@@ -261,6 +359,29 @@ impl FlyBaseServer {
                             {
                                 resolved_gene = Some(st);
                             }
+                        } else if ci_human_rows.len() == 1 {
+                            // Caller passed non-Dmel species with a human-only query (e.g. `notch1`,
+                            // `species=["Mmus"]`): route to human so finish_orthologs returns the
+                            // directional species guidance error.
+                            human_row = Some((ci_human_rows.remove(0), acc));
+                        } else if ci_human_rows.len() > 1 {
+                            let opts: Vec<String> = ci_human_rows
+                                .iter()
+                                .take(5)
+                                .map(|r| {
+                                    let id: String = r.get("uniquename");
+                                    let sym: Option<String> = r.get("symbol");
+                                    format!("{id} ({})", sym.as_deref().unwrap_or(&input))
+                                })
+                                .collect();
+                            return Err(ToolError::InvalidInput {
+                                tool: T,
+                                arg: "id",
+                                message: format!(
+                                    "'{input}' matches multiple human ortholog records: {}",
+                                    opts.join(", ")
+                                ),
+                            });
                         }
                     }
                 }

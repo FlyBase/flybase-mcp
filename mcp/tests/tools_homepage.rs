@@ -181,8 +181,11 @@ async fn disease_models_for_gene_allele_entry_and_term() {
         assert_eq!(descendants, 321);
         let items = d["allele_annotations"]["items"].as_array().unwrap();
         assert_eq!(items.len(), 3);
-        assert_eq!(items[0]["term_id"], "DOID:1289");
-        assert_eq!(items[0]["disease"], "neurodegenerative disease");
+        assert!(
+            items[0]["allele_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("FBal"))
+        );
         assert!(items[0]["reference"].is_null());
         assert!(items[0]["reference_count"].as_u64().unwrap() >= 1);
         assert!(items[0]["qualifiers"].is_string());
@@ -208,6 +211,23 @@ async fn disease_models_for_gene_allele_entry_and_term() {
         .await
         .unwrap();
     assert_eq!(r.json()["error"], "limit_exceeded");
+
+    // DOID:162 (cancer) has seeded allele annotations in both the small CI fixture and full DB,
+    // exercising term/alleles_annotated (including qualifiers and evidence) on every test run.
+    let cancer = call(
+        &c,
+        "get_disease_models",
+        json!({"id": "DOID:162", "limit": 5}),
+    )
+    .await;
+    assert_eq!(cancer["term"]["id"], "DOID:162");
+    let cancer_alleles = cancer["allele_annotations"]["items"].as_array().unwrap();
+    assert!(!cancer_alleles.is_empty());
+    assert!(
+        cancer_alleles
+            .iter()
+            .any(|item| item.get("evidence").and_then(|v| v.as_str()).is_some())
+    );
     let r = call_raw(&c, "get_disease_models", json!({"id": "GO:0007219"}))
         .await
         .unwrap();

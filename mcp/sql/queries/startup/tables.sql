@@ -19,7 +19,7 @@ where (n.nspname, r.relname) in (
   ('public','feature_interactionprop'),('public','interaction_expression'),('public','expression'),('public','expression_cvterm'),
   ('public','interaction_cell_line'),('public','library_interaction'),
   ('public','feature_relationship_pub'),('public','feature_relationshipprop'),('public','phenotype_comparison'),('public','phenotype_comparison_cvterm'),('public','cvtermprop'),
-  ('mcp','cvterm_closure'),('mcp','band_coordinates'),('mcp','aberration_cyto'),('mcp','diopt_orthologs'),('mcp','rnaseq_expression'),('mcp','rnaseq_dataset'),('mcp','rnaseq_matrix'),('mcp','located_feature'),('mcp','reference_doi'),('mcp','feature_phenotype_genotype'),('mcp','gene_phenotype_summary'),
+  ('mcp','cvterm_closure'),('mcp','band_coordinates'),('mcp','aberration_cyto'),('mcp','diopt_orthologs'),('mcp','rnaseq_expression'),('mcp','rnaseq_dataset'),('mcp','rnaseq_matrix'),('mcp','located_feature'),('mcp','reference_doi'),('mcp','feature_phenotype_genotype'),('mcp','gene_phenotype_summary'),('mcp','assembled_organism'),
   ('dataclass','diseasev2'),('dataclass_relationship','gene_diseasev2'),('dataclass_relationship','gene_human_orthologv2'),('humanhealth','allele_disease_variant'),
   ('gene','split_system_combination'),('gene','split_system_combination_component_allele'),('gene_group','pathway_member')
 )

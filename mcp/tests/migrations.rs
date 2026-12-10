@@ -93,6 +93,24 @@ async fn migrations_apply_twice_and_populate() {
         notch_allele_gts > 0,
         "feature_phenotype_genotype holds phenotype-bearing genotypes for N[55e11]"
     );
+    let assembled_organisms: i64 = c
+        .query_one("select count(*) from mcp.assembled_organism", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        assembled_organisms > 0,
+        "assembled_organism holds golden_path organisms"
+    );
+    let pub_miniref_idx: bool = c
+        .query_one(
+            "select exists(select 1 from pg_indexes where schemaname = 'public' and tablename = 'pub' and indexname = 'pub_miniref_trgm')",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(pub_miniref_idx, "pub_miniref_trgm index exists");
     let notch: i64 = c
         .query_one(
             "select count(*) from mcp.name_index where entity_id = 'FBgn0004647'",

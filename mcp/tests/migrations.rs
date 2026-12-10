@@ -47,6 +47,52 @@ async fn migrations_apply_twice_and_populate() {
         .map(|r| r.get(0))
         .collect();
     assert_eq!(indexes, ["located_feature_arm", "located_feature_window"]);
+    let phen_fpg_indexes: Vec<String> = c
+        .query(
+            "select indexname::text from pg_indexes where schemaname = 'mcp' and tablename = 'feature_phenotype_genotype' order by 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(phen_fpg_indexes, ["feature_phenotype_genotype_pk"]);
+    let phen_gene_indexes: Vec<String> = c
+        .query(
+            "select indexname::text from pg_indexes where schemaname = 'mcp' and tablename = 'gene_phenotype_summary' order by 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(phen_gene_indexes, ["gene_phenotype_summary_gene_rank"]);
+    let notch_phen_rows: i64 = c
+        .query_one(
+            "select count(*) from mcp.gene_phenotype_summary where gene_uniquename = 'FBgn0004647'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        notch_phen_rows > 0,
+        "gene_phenotype_summary holds Notch terms"
+    );
+    let notch_allele_gts: i64 = c
+        .query_one(
+            "select count(*) from mcp.feature_phenotype_genotype fpg join feature f on f.feature_id = fpg.feature_id where f.uniquename = 'FBal0012701'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        notch_allele_gts > 0,
+        "feature_phenotype_genotype holds phenotype-bearing genotypes for N[55e11]"
+    );
     let notch: i64 = c
         .query_one(
             "select count(*) from mcp.name_index where entity_id = 'FBgn0004647'",

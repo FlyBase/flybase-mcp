@@ -1,6 +1,6 @@
 {
   "name": "flybase",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Connect to FlyBase to look up genes and alleles, download tables, and search sequences with BLAST.",
   "author": {
     "name": "FlyBase"

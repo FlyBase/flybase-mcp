@@ -19,11 +19,11 @@ Use the server address `https://mcp.flybase.org/mcp` in your AI app's connector 
 
 ### Claude.ai and Claude Desktop
 
-1. Open **Settings → Connectors** and choose **Add custom connector**.
-2. Paste `https://mcp.flybase.org/mcp` as the URL and leave the OAuth fields blank.
+1. In Claude (web or Desktop), open **Customize → Connectors** (shown under **Explore → Plugins** or **Settings → Connectors** on some accounts), click **+**, and choose **Add custom connector**.
+2. Name it **FlyBase**, paste `https://mcp.flybase.org/mcp` as the URL, keep authentication set to none (or leave any optional OAuth fields blank), and click **Add**.
 3. In any chat, open the **+** menu under **Connectors** and turn on FlyBase.
 
-Free plans include one custom connector. On Team and Enterprise plans, an organization owner adds the connector first, then each member enables it. See Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) if the menu layout changes.
+Free plans include one custom connector. On Team and Enterprise plans, an organization owner adds the connector first under **Organization settings → Connectors**, then each member enables it. Adding a connector in the Claude web interface also makes it available in Claude Desktop. See Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) if the menu layout changes.
 
 ### ChatGPT
 

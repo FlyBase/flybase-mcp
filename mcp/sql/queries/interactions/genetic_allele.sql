@@ -1,14 +1,21 @@
 -- $1 FBal, $2 fetch, $3 offset. Allele-level genetic interactions from phenotype_comparison: genotype1 (whose phenotype is
 -- described), genotype2 (the genotype it is compared with), the phenotype, the comparison outcome (enhanceable,
 -- suppressible, ...), and the reference. The allele may be in either genotype; side says which (genotype1 when both).
+-- Split genotype1_id / genotype2_id into two equality branches so both phenotype_comparison indexes can be used.
 -- phenotype_comparison_id is the unique tiebreak that keeps paging stable.
-with gts as (
+with gts as materialized (
   select distinct fg.genotype_id from feature a join feature_genotype fg on fg.feature_id = a.feature_id where a.uniquename = $1
 ),
 pcs as (
-  select pc.phenotype_comparison_id, min(case when pc.genotype1_id = gts.genotype_id then 1 else 2 end) as side
-  from gts join phenotype_comparison pc on pc.genotype1_id = gts.genotype_id or pc.genotype2_id = gts.genotype_id
-  group by pc.phenotype_comparison_id
+  select phenotype_comparison_id, min(side) as side
+  from (
+    select pc.phenotype_comparison_id, 1 as side
+    from gts join phenotype_comparison pc on pc.genotype1_id = gts.genotype_id
+    union all
+    select pc.phenotype_comparison_id, 2 as side
+    from gts join phenotype_comparison pc on pc.genotype2_id = gts.genotype_id
+  ) raw_pcs
+  group by phenotype_comparison_id
 )
 select g1.uniquename as genotype, g2.uniquename as compared_with, 'genotype' || pcs.side as side,
   coalesce(nullif(obs.name, 'unspecified'), cval.name) as phenotype,

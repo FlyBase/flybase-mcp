@@ -571,6 +571,17 @@ database (rather than a fresh release restore), apply `011_phenotype_summary.sql
 standalone in a transaction and record it in `mcp.migration_log` so earlier
 destructive rebuild migrations (`002`–`008`) do not run against live traffic.
 
+## Reference search and species assembly indexes
+
+Migration `012_search_and_species_indexes` adds the `pub_miniref_trgm` GIN
+trigram index on `public.pub (miniref)` (pairing with `pub_title_trgm` from
+`003_cvterm_closure` so reference searches do not scan `pub`) and builds
+`mcp.assembled_organism` (the small set of organisms with a non-obsolete
+`golden_path` feature, read by `list_species`) with `SELECT` granted to
+`flybase_mcp`. As with `011_phenotype_summary`, apply
+`012_search_and_species_indexes.sql` standalone in a transaction and record it
+in `mcp.migration_log` when upgrading an already-serving database in place.
+
 ## Capability discovery
 
 `find_capabilities` searches a release-matched catalog of FlyBase MCP tools and fixed selectors in-process

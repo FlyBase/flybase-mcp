@@ -157,7 +157,8 @@ fn weight(key: &str, v: &CallToolResult) -> u32 {
     (key.len() + text + 4 * json + 256).min(u32::MAX as usize) as u32
 }
 
-/// A report whose sections partly failed (timeouts, busy) must be retried next time, not replayed.
+/// A report whose sections partly failed (timeouts, busy) or a degraded discovery fallback must be
+/// retried next time rather than replayed from cache.
 fn cacheable(r: &CallToolResult) -> bool {
     if r.is_error == Some(true) {
         return false;
@@ -168,6 +169,13 @@ fn cacheable(r: &CallToolResult) -> bool {
     let Some(obj) = body.as_object() else {
         return false;
     };
+    if obj
+        .get("retrieval_mode")
+        .and_then(serde_json::Value::as_str)
+        == Some("bm25_fallback")
+    {
+        return false;
+    }
     match obj.get("section_errors") {
         None => true,
         Some(serde_json::Value::Array(a)) => a.is_empty(),
@@ -196,11 +204,27 @@ impl ResponseCache {
 
     /// Tool name plus the JSON of the typed parameters as the caller sent them (after serde defaults).
     /// Structs serialize fields in declaration order, so equal arguments give equal keys.
+    /// Large parameter payloads (e.g. bulk ID lists) are SHA-256 hashed so keys stay compact in cache memory.
     pub fn key<P: Serialize>(tool: &'static str, p: &P) -> String {
-        format!(
-            "{tool}\n{}",
-            serde_json::to_string(p).unwrap_or_else(|_| "?".into())
-        )
+        let json = serde_json::to_string(p).unwrap_or_else(|_| "?".into());
+        if json.len() <= 256 {
+            format!("{tool}\n{json}")
+        } else {
+            Self::hash_json(tool, &json)
+        }
+    }
+
+    /// Always hash the serialized parameter payload (regardless of length) so sensitive or free-text
+    /// inputs such as `find_capabilities` questions are never retained verbatim in cache keys.
+    pub fn hashed_key<P: Serialize>(tool: &'static str, p: &P) -> String {
+        let json = serde_json::to_string(p).unwrap_or_else(|_| "?".into());
+        Self::hash_json(tool, &json)
+    }
+
+    fn hash_json(tool: &'static str, json: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(json.as_bytes());
+        format!("{tool}\nsha256:{digest:x}")
     }
 
     /// Return the cached result for `key`, or run `compute` (once per key even under concurrent identical
@@ -452,5 +476,35 @@ mod tests {
             t.await.unwrap();
         }
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn large_keys_are_hashed_and_distinct() {
+        let ids_a: Vec<String> = (0..1000).map(|i| format!("FBgn{i:07}")).collect();
+        let mut ids_b = ids_a.clone();
+        ids_b[999] = "FBgn9999999".into();
+        let ka = ResponseCache::key("batch_download", &ids_a);
+        let kb = ResponseCache::key("batch_download", &ids_b);
+        assert!(ka.starts_with("batch_download\nsha256:"));
+        assert_eq!(ka.len(), "batch_download\nsha256:".len() + 64);
+        assert_ne!(ka, kb);
+        assert_eq!(ka, ResponseCache::key("batch_download", &ids_a));
+
+        let short = ResponseCache::hashed_key("find_capabilities", &"where are Notch stocks?");
+        assert!(short.starts_with("find_capabilities\nsha256:"));
+        assert!(!short.contains("Notch"));
+    }
+
+    #[test]
+    fn degraded_discovery_fallback_is_not_cacheable() {
+        assert!(!cacheable(&ok_result(
+            serde_json::json!({"status": "matched", "retrieval_mode": "bm25_fallback"})
+        )));
+        assert!(cacheable(&ok_result(
+            serde_json::json!({"status": "matched", "retrieval_mode": "hybrid"})
+        )));
+        assert!(cacheable(&ok_result(
+            serde_json::json!({"status": "matched", "retrieval_mode": "bm25_only"})
+        )));
     }
 }

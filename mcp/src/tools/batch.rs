@@ -467,7 +467,30 @@ impl FlyBaseServer {
             .chado
             .heavy(T, async |tx| {
                 let mut cells = HashMap::new();
+                let combine_pubs = fields_for_query.iter().any(|(n, ..)| *n == "references")
+                    && fields_for_query.iter().any(|(n, ..)| *n == "pubmed_ids");
+                if combine_pubs {
+                    let rows =
+                        Chado::query_tx(tx, T, "batch/references_and_pubmed_ids", &[&feature_ids])
+                            .await?;
+                    for r in &rows {
+                        let field: &'static str = match r.get::<_, &str>("field") {
+                            "references" => "references",
+                            "pubmed_ids" => "pubmed_ids",
+                            _ => continue,
+                        };
+                        if let (Some(id), Some(value)) = (
+                            r.get::<_, Option<String>>("id"),
+                            r.get::<_, Option<String>>("value"),
+                        ) {
+                            cells.insert((id, field), (value, r.get::<_, i64>("n")));
+                        }
+                    }
+                }
                 for (name, _, sql, _) in fields_for_query {
+                    if combine_pubs && (*name == "references" || *name == "pubmed_ids") {
+                        continue;
+                    }
                     let ids: &(dyn ToSql + Sync) = if PUBLIC_ID_FIELDS.contains(name) {
                         &current
                     } else {

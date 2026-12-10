@@ -34,6 +34,7 @@ async fn startup_check_passes_with_no_expected_migrations() {
         "mcp.name_index",
         "mcp.feature_phenotype_genotype",
         "mcp.gene_phenotype_summary",
+        "mcp.assembled_organism",
     ] {
         assert!(names.iter().any(|n| n == rel), "missing {rel}");
     }

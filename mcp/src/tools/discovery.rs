@@ -2,6 +2,7 @@
 //! sections, Batch Download fields/files, and expression/genomic options.
 
 use crate::{
+    backends::cache::ResponseCache,
     error::ToolError,
     output::{Envelope, complete},
     server::FlyBaseServer,
@@ -12,14 +13,14 @@ use rmcp::{
     schemars::{self, JsonSchema},
     tool, tool_router,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Instant;
 
 const TOOL: &str = "find_capabilities";
 const MAX_QUERY_CHARS: usize = 512;
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FindCapabilitiesParams {
     /// Short plain-language FlyBase task question (1-512 chars; do not paste sequences or ID lists).
@@ -42,7 +43,29 @@ impl FlyBaseServer {
         Parameters(p): Parameters<FindCapabilitiesParams>,
     ) -> CallToolResult {
         let started = Instant::now();
-        let res = self.run_find_capabilities(p).await;
+        // Always hash discovery keys so caller questions are never retained verbatim in memory.
+        let key = ResponseCache::hashed_key(TOOL, &p);
+        let res = self
+            .caches
+            .response
+            .get_or_else(key, async { self.run_find_capabilities(p).await })
+            .await;
+        if let Ok(ref result) = res
+            && let Some(body) = crate::output::result_json(result)
+        {
+            let mode = match body.get("retrieval_mode").and_then(|v| v.as_str()) {
+                Some("hybrid") => "hybrid",
+                Some("bm25_only") => "bm25_only",
+                Some("bm25_fallback") => "bm25_fallback",
+                _ => "unknown",
+            };
+            let status = match body.get("status").and_then(|v| v.as_str()) {
+                Some("matched") => "matched",
+                Some("no_match") => "no_match",
+                _ => "unknown",
+            };
+            crate::telemetry::record_discovery_call(mode, status);
+        }
         complete(TOOL, started, res)
     }
 }
@@ -150,8 +173,6 @@ async fn run_find_capabilities_with(
             message: "capability discovery worker interrupted; retry or call direct tools".into(),
         }
     })?;
-
-    crate::telemetry::record_discovery_call(outcome.mode.as_str(), outcome.status);
 
     build_discovery_response(release, &outcome)
 }

@@ -1,8 +1,8 @@
 -- $1 include organisms without assemblies, $2 page size (null for all), $3 offset.
+-- Uses mcp.assembled_organism (migration 012_search_and_species_indexes) instead of scanning golden_path features.
 with organisms as (
     select o.organism_id, o.abbreviation, o.genus, o.species, o.common_name,
-           exists (select 1 from feature f join cvterm t on t.cvterm_id = f.type_id
-                   where f.organism_id = o.organism_id and t.name = 'golden_path' and f.is_obsolete = false) as has_assembly
+           exists (select 1 from mcp.assembled_organism ao where ao.organism_id = o.organism_id) as has_assembly
     from organism o
     where o.abbreviation is not null
 ), totals as (

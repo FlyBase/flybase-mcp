@@ -47,6 +47,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "011_phenotype_summary",
         include_str!("../sql/migrations/011_phenotype_summary.sql"),
     ),
+    (
+        "012_search_and_species_indexes",
+        include_str!("../sql/migrations/012_search_and_species_indexes.sql"),
+    ),
 ];
 
 /// The database's own explanation of a failure (SQLSTATE and message) when there is one, else the client error.

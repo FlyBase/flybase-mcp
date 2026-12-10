@@ -456,7 +456,7 @@ impl FlyBaseServer {
             let key = (self.release.clone(), input.clone(), field.clone());
             let raw = CELLS
                 .try_get_with(key, async {
-                    let _permit = self.limits.heavy(TOOL).await?;
+                    let _permit = self.limits.website(TOOL).await?;
                     let body = export(class, ids, &p.fields).await?;
                     let rows = parse(&body, ids, &p.fields, &self.release)?;
                     Ok::<_, ToolError>(rows[0].id.map(|_| Arc::<str>::from(rows[0].cells[0])))
@@ -465,7 +465,7 @@ impl FlyBaseServer {
                 .map_err(|error| (*error).clone())?;
             return fragment(base, input, field, raw.as_deref(), start);
         }
-        let _permit = self.limits.heavy(TOOL).await?;
+        let _permit = self.limits.website(TOOL).await?;
         let body = export(class, ids, &p.fields).await?;
         let rows = parse(&body, ids, &p.fields, &self.release)?;
         page(base, &rows, &p, offset)

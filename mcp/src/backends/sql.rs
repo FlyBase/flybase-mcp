@@ -19,6 +19,9 @@ pub fn get(name: &str) -> &'static str {
         "batch/polypeptides" => include_str!("../../sql/queries/batch/polypeptides.sql"),
         "batch/pubmed_ids" => include_str!("../../sql/queries/batch/pubmed_ids.sql"),
         "batch/references" => include_str!("../../sql/queries/batch/references.sql"),
+        "batch/references_and_pubmed_ids" => {
+            include_str!("../../sql/queries/batch/references_and_pubmed_ids.sql")
+        }
         "batch/species" => include_str!("../../sql/queries/batch/species.sql"),
         "batch/stock_count" => include_str!("../../sql/queries/batch/stock_count.sql"),
         "batch/symbol" => include_str!("../../sql/queries/batch/symbol.sql"),

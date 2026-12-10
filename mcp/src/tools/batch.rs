@@ -52,7 +52,7 @@ pub enum Mode {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BatchParams {
-    /// Up to 50,000 FlyBase IDs (or unambiguous Dmel symbols in report_fields / record_cross_references / precomputed_files).
+    /// Up to 50,000 FlyBase IDs (or unambiguous Dmel symbols, synonyms, or CG/CR IDs in report_fields; symbols in record_cross_references / precomputed_files).
     #[serde(default)]
     #[schemars(length(max = 50000))]
     pub ids: Vec<String>,

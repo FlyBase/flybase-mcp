@@ -47,7 +47,7 @@ pub struct ValidateParams {
     /// Website mode: report_id from page 1 (required when offset > 0).
     #[schemars(length(min = 32, max = 32))]
     pub report_id: Option<String>,
-    /// IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR), or external IDs (up to 50,000 standard; 1,000 website).
+    /// IDs, exact symbols/full names/synonyms, annotation IDs (CG/CR/GA), or external IDs (up to 50,000 standard; 1,000 website).
     #[schemars(length(min = 1, max = 50000))]
     pub ids: Vec<String>,
     /// Standard mode: restrict matches to one data class (e.g. gene).
@@ -224,7 +224,7 @@ async fn lookup_candidates(
 impl FlyBaseServer {
     #[tool(
         name = "validate_ids",
-        description = "Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), exact symbols, full names, exact-case synonyms, FlyBase annotation IDs (CG/CR), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name."
+        description = "Validate and update up to 50,000 identifiers: FlyBase IDs (including 10-digit sequence feature IDs, secondary, split, and obsolete IDs), symbols, full names, synonyms (exact-case preferred), FlyBase annotation IDs (CG/CR/GA), and external IDs (UniProt, GenBank, RefSeq, Entrez Gene, HGNC:n, PubMed). Secondary IDs are known for feature classes such as FBgn and FBal only, not FBgg or FBhh. Returns one result per input in order, including duplicates. Lists over 50 inputs are paged by default (up to 1,000 per page). Repeat with the same arguments and offset=next_offset until next_offset is null. Counts cover the returned page. Use mode=website for the FlyBase ID Validator’s ordered report, with up to 1,000 ID or symbol tokens and its synonyms and non-melanogaster options. In website mode, begin at offset 0 and continue with report_id within two minutes. Use resolve for one fuzzy name."
     )]
     pub async fn validate_ids(
         &self,

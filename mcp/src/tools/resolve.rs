@@ -64,7 +64,7 @@ impl DataClass {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResolveParams {
-    /// Symbol (N, dpp, w[1118]), full name (Notch), synonym, FlyBase ID (incl. obsolete/secondary), DOI, or VFB image ID (VFB_...).
+    /// Symbol (N, dpp, w[1118]), full name (Notch), synonym (rut, err), annotation ID (CG9533), FlyBase ID (incl. obsolete/secondary), DOI, or VFB image ID (VFB_...).
     pub query: String,
     /// Species code (e.g. Dmel, Hsap). Default: any.
     pub species: Option<String>,
@@ -230,42 +230,98 @@ struct ExactRow {
     species: String,
     matched: String,
     name_kind: String,
+    is_current: bool,
     symbol: Option<String>,
+}
+
+fn is_symbol_like(kind: &str) -> bool {
+    matches!(kind, "symbol" | "nickname" | "synonym")
+}
+
+/// Strip a leading `Dmel\` species prefix (case-insensitive) when followed by a non-empty name.
+pub(crate) fn strip_dmel_prefix(q: &str) -> &str {
+    if q.len() > 5 && q.as_bytes()[..5].eq_ignore_ascii_case(b"dmel\\") && !q[5..].trim().is_empty()
+    {
+        q[5..].trim()
+    } else {
+        q
+    }
 }
 
 fn dedup_exact_rows<'a>(rows: impl IntoIterator<Item = &'a ExactRow>) -> Vec<&'a ExactRow> {
     let mut unique: Vec<&'a ExactRow> = Vec::new();
     for c in rows {
-        if !unique.iter().any(|u| u.id == c.id) {
+        if let Some(existing) = unique.iter_mut().find(|u| u.id == c.id) {
+            // Keep a primary `symbol` row over `nickname`/`synonym` regardless of SQL row order.
+            if existing.name_kind != "symbol" && c.name_kind == "symbol" {
+                *existing = c;
+            }
+        } else {
             unique.push(c);
         }
     }
     unique
 }
 
+/// Prefer `symbol` over `nickname`/`synonym` within a single symbol-like tier when both match.
+fn prefer_primary_symbol_kind(rows: Vec<&ExactRow>) -> Vec<&ExactRow> {
+    let primary: Vec<&ExactRow> = rows
+        .iter()
+        .copied()
+        .filter(|c| c.name_kind == "symbol")
+        .collect();
+    if !primary.is_empty() { primary } else { rows }
+}
+
 /// Select the highest-priority candidate tier for direct symbol resolution (Jump-to-Gene style).
 ///
-/// 1. Exact-case current `symbol` (`name_kind == "symbol" && matched == q`), preferring `gene`
-///    when multiple classes collide on the same exact-case symbol (e.g. `D` gene vs cell line,
-///    `AQP` gene vs gene group), while preserving exact-case non-gene symbols (`TM1`, `CUT`, `CyO`).
-///    Stops here if `require_exact_case_symbol` is true.
-/// 2. Exact-case current `gene` `fullname` (e.g. `Notch`, `wingless`, `yellow`, `cut`, `runt`, `pale`).
-/// 3. Case-insensitive current `gene` `symbol` (e.g. `DPP`, `tm1`, `piezo`).
-/// 4. Case-insensitive current `gene` `fullname` (e.g. `notch`, `WINGLESS`, `Cut`, `Runt`).
-/// 5. Case-insensitive current non-gene `symbol` (e.g. `cyo`, `tm3`, `kc167`).
-/// 6. Case-insensitive current non-gene `fullname`.
+/// - Tier 0: Current `FlyBase Annotation IDs` (`CG`/`CR`/`GA`, skipped when `require_exact_case_symbol`).
+/// - Tier 1: Exact-case current primary `symbol`, preferring `gene` on cross-class collisions
+///   (e.g. `D`, `AQP`) while preserving exact-case non-gene symbols (`TM1`, `CUT`, `CyO`).
+///   Stops here if `require_exact_case_symbol` is true.
+/// - Tier 2: Exact-case current `gene` `fullname` (e.g. `Notch`, `wingless`, `cut`, `pale`, `cherub`).
+/// - Tier 2b: Exact-case current `nickname`/`synonym` (preferring `gene` over non-gene so non-gene
+///   nicknames never hijack a gene's current fullname).
+/// - Tier 3: Exact-case non-current `gene` symbol-like (e.g. `err` -> `erratic`, `rut` -> `Adcy1`).
+/// - Tier 4: Case-insensitive current `gene` symbol-like (e.g. `dPp`, `tm1`, `PALE`, `Err` -> `ERR`).
+/// - Tier 5: Case-insensitive current `gene` `fullname` (e.g. `notch`, `WINGLESS`, `Cut`).
+/// - Tier 6: Exact-case non-current `gene` `fullname` (e.g. `rutabaga` -> `Adcy1`).
+/// - Tier 7: Case-insensitive non-current `gene` symbol-like (e.g. `RUT`, `Rut` -> `Adcy1`).
+/// - Tier 8: Case-insensitive non-current `gene` `fullname` (e.g. `Rutabaga`).
+/// - Tiers 9-13: Non-gene fallbacks (exact-case current fullname, case-insensitive current
+///   symbol-like/fullname, exact-case non-current symbol-like, and remaining rows).
 fn select_direct_symbol_tier<'a>(
     q: &str,
     cands: &'a [ExactRow],
     require_exact_case_symbol: bool,
 ) -> Vec<&'a ExactRow> {
-    let exact_case_sym = dedup_exact_rows(
+    if !require_exact_case_symbol {
+        let ann = dedup_exact_rows(
+            cands
+                .iter()
+                .filter(|c| c.is_current && c.name_kind == "annotation_id"),
+        );
+        if !ann.is_empty() {
+            let ann_genes: Vec<&ExactRow> = ann
+                .iter()
+                .copied()
+                .filter(|c| c.data_class == "gene")
+                .collect();
+            return if !ann_genes.is_empty() {
+                ann_genes
+            } else {
+                ann
+            };
+        }
+    }
+
+    let exact_case_cur_sym = dedup_exact_rows(
         cands
             .iter()
-            .filter(|c| c.name_kind == "symbol" && c.matched == q),
+            .filter(|c| c.is_current && c.name_kind == "symbol" && c.matched == q),
     );
-    if !exact_case_sym.is_empty() {
-        let exact_genes: Vec<&ExactRow> = exact_case_sym
+    if !exact_case_cur_sym.is_empty() {
+        let exact_genes: Vec<&ExactRow> = exact_case_cur_sym
             .iter()
             .copied()
             .filter(|c| c.data_class == "gene")
@@ -273,53 +329,133 @@ fn select_direct_symbol_tier<'a>(
         return if !exact_genes.is_empty() {
             exact_genes
         } else {
-            exact_case_sym
+            exact_case_cur_sym
         };
     }
     if require_exact_case_symbol {
         return Vec::new();
     }
 
-    let exact_gene_fn = dedup_exact_rows(
-        cands
-            .iter()
-            .filter(|c| c.data_class == "gene" && c.name_kind == "fullname" && c.matched == q),
-    );
-    if !exact_gene_fn.is_empty() {
-        return exact_gene_fn;
+    let exact_cur_gene_fn = dedup_exact_rows(cands.iter().filter(|c| {
+        c.is_current && c.data_class == "gene" && c.name_kind == "fullname" && c.matched == q
+    }));
+    if !exact_cur_gene_fn.is_empty() {
+        return exact_cur_gene_fn;
     }
 
-    let any_gene_sym = dedup_exact_rows(
-        cands
+    let exact_cur_nick = dedup_exact_rows(cands.iter().filter(|c| {
+        c.is_current && matches!(c.name_kind.as_str(), "nickname" | "synonym") && c.matched == q
+    }));
+    if !exact_cur_nick.is_empty() {
+        let exact_genes: Vec<&ExactRow> = exact_cur_nick
             .iter()
-            .filter(|c| c.data_class == "gene" && c.name_kind == "symbol"),
-    );
-    if !any_gene_sym.is_empty() {
-        return any_gene_sym;
+            .copied()
+            .filter(|c| c.data_class == "gene")
+            .collect();
+        return if !exact_genes.is_empty() {
+            exact_genes
+        } else {
+            exact_cur_nick
+        };
     }
 
-    let any_gene_fn = dedup_exact_rows(
-        cands
-            .iter()
-            .filter(|c| c.data_class == "gene" && c.name_kind == "fullname"),
-    );
-    if !any_gene_fn.is_empty() {
-        return any_gene_fn;
+    let exact_stale_gene_sym = dedup_exact_rows(cands.iter().filter(|c| {
+        !c.is_current && c.data_class == "gene" && is_symbol_like(&c.name_kind) && c.matched == q
+    }));
+    if !exact_stale_gene_sym.is_empty() {
+        return prefer_primary_symbol_kind(exact_stale_gene_sym);
     }
 
-    let any_other_sym = dedup_exact_rows(cands.iter().filter(|c| c.name_kind == "symbol"));
-    if !any_other_sym.is_empty() {
-        return any_other_sym;
+    let ci_cur_gene_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.is_current && c.data_class == "gene" && is_symbol_like(&c.name_kind)),
+    );
+    if !ci_cur_gene_sym.is_empty() {
+        return prefer_primary_symbol_kind(ci_cur_gene_sym);
+    }
+
+    let ci_cur_gene_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.is_current && c.data_class == "gene" && c.name_kind == "fullname"),
+    );
+    if !ci_cur_gene_fn.is_empty() {
+        return ci_cur_gene_fn;
+    }
+
+    let exact_stale_gene_fn = dedup_exact_rows(cands.iter().filter(|c| {
+        !c.is_current && c.data_class == "gene" && c.name_kind == "fullname" && c.matched == q
+    }));
+    if !exact_stale_gene_fn.is_empty() {
+        return exact_stale_gene_fn;
+    }
+
+    let ci_stale_gene_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| !c.is_current && c.data_class == "gene" && is_symbol_like(&c.name_kind)),
+    );
+    if !ci_stale_gene_sym.is_empty() {
+        return prefer_primary_symbol_kind(ci_stale_gene_sym);
+    }
+
+    let ci_stale_gene_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| !c.is_current && c.data_class == "gene" && c.name_kind == "fullname"),
+    );
+    if !ci_stale_gene_fn.is_empty() {
+        return ci_stale_gene_fn;
+    }
+
+    let exact_cur_other_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.is_current && c.name_kind == "fullname" && c.matched == q),
+    );
+    if !exact_cur_other_fn.is_empty() {
+        return exact_cur_other_fn;
+    }
+
+    let ci_cur_other_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.is_current && is_symbol_like(&c.name_kind)),
+    );
+    if !ci_cur_other_sym.is_empty() {
+        return prefer_primary_symbol_kind(ci_cur_other_sym);
+    }
+
+    let ci_cur_other_fn = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| c.is_current && c.name_kind == "fullname"),
+    );
+    if !ci_cur_other_fn.is_empty() {
+        return ci_cur_other_fn;
+    }
+
+    let exact_stale_other_sym = dedup_exact_rows(
+        cands
+            .iter()
+            .filter(|c| !c.is_current && is_symbol_like(&c.name_kind) && c.matched == q),
+    );
+    if !exact_stale_other_sym.is_empty() {
+        return prefer_primary_symbol_kind(exact_stale_other_sym);
     }
 
     dedup_exact_rows(cands.iter())
 }
 
-/// Resolve a batch of non-FB-ID symbols/names to unambiguous FlyBase IDs in one indexed SQL query.
+/// Resolve a batch of non-FB-ID symbols, names, synonyms, or CG/CR/GA annotation IDs to
+/// unambiguous FlyBase IDs in one indexed SQL query.
 ///
-/// Uses Jump-to-Gene-style precedence via [`select_direct_symbol_tier`]: exact-case symbols first
-/// (preferring `gene` on cross-class exact-case symbol collisions), then exact-case `gene`
-/// fullnames, then case-insensitive `gene` symbols/fullnames, and finally non-gene symbols/fullnames.
+/// Uses Jump-to-Gene-style precedence via [`select_direct_symbol_tier`]: annotation IDs and
+/// exact-case current symbols first (preferring `gene` on cross-class exact-case collisions),
+/// then exact-case current `gene` fullnames, exact-case historical `gene` symbols (e.g. `err`,
+/// `rut`), case-insensitive current `gene` symbols/fullnames, historical `gene` fullnames and
+/// case-insensitive historical `gene` synonyms, and finally non-gene symbols/fullnames.
 ///
 /// Within the highest non-empty tier, if multiple distinct entities survive (for example two
 /// colliding Dmel genes such as `cherub` or `dL`), returns `ToolError::InvalidInput` listing the
@@ -344,13 +480,23 @@ pub async fn resolve_symbols_batch(
     if distinct.is_empty() {
         return Ok(HashMap::new());
     }
+    let lookup_of = |q: &str| -> String {
+        if species == Some("Dmel") {
+            strip_dmel_prefix(q).to_owned()
+        } else {
+            q.to_owned()
+        }
+    };
+    let mut query_terms: Vec<String> = distinct.iter().map(|q| lookup_of(q)).collect();
+    query_terms.sort();
+    query_terms.dedup();
     let classes_vec: Option<Vec<String>> =
         allowed_classes.map(|cs| cs.iter().map(|c| (*c).to_string()).collect());
     let rows = chado
         .query(
             tool,
             "resolve/exact_symbols",
-            &[&distinct, &species, &classes_vec],
+            &[&query_terms, &species, &classes_vec],
         )
         .await?;
 
@@ -363,21 +509,23 @@ pub async fn resolve_symbols_batch(
             species: r.get::<_, Option<String>>("species").unwrap_or_default(),
             matched: r.get("matched"),
             name_kind: r.get("name_kind"),
+            is_current: r.get("is_current"),
             symbol: r.get("current_symbol"),
         });
     }
 
     let mut resolved = HashMap::new();
-    for q in &distinct {
-        let Some(cands) = by_input.get(q) else {
+    for orig in &distinct {
+        let lookup = lookup_of(orig);
+        let Some(cands) = by_input.get(&lookup) else {
             continue;
         };
-        let mut unique = select_direct_symbol_tier(q, cands, require_exact_case_symbol);
+        let mut unique = select_direct_symbol_tier(&lookup, cands, require_exact_case_symbol);
         if unique.is_empty() {
             continue;
         }
         if unique.len() == 1 {
-            resolved.insert(q.clone(), unique[0].id.clone());
+            resolved.insert(orig.clone(), unique[0].id.clone());
         } else {
             unique.sort_by_key(|c| class_rank(&c.data_class));
             let opts: Vec<String> = unique
@@ -400,7 +548,7 @@ pub async fn resolve_symbols_batch(
                 tool,
                 arg,
                 message: format!(
-                    "'{q}' is ambiguous; pass an exact FlyBase ID: {}",
+                    "'{orig}' is ambiguous; pass an exact FlyBase ID: {}",
                     opts.join(", ")
                 ),
             });
@@ -497,7 +645,7 @@ pub async fn resolve_ids(
 impl FlyBaseServer {
     #[tool(
         name = "resolve",
-        description = "Resolve a FlyBase symbol, full name, synonym, stock number, secondary/obsolete ID, publication DOI, or Virtual Fly Brain image ID (VFB_...) to current FlyBase ID(s). Use `search` for free text or `validate_ids` for batches."
+        description = "Resolve a FlyBase symbol, full name, synonym, CG/CR/GA annotation ID, stock number, secondary/obsolete ID, publication DOI, or Virtual Fly Brain image ID (VFB_...) to current FlyBase ID(s). Use `search` for free text or `validate_ids` for batches."
     )]
     pub async fn resolve(
         &self,
@@ -612,14 +760,28 @@ impl FlyBaseServer {
                 _ => matches.push(json!({"id": q, "status": st.status, "replaced_by": st.current_ids, "symbol": st.symbol, "data_class": class_of(q)})),
             }
         } else {
-            let species = species.as_deref();
+            let stripped = strip_dmel_prefix(q);
+            let (lookup_q, species_opt) =
+                if stripped != q && (species.is_none() || species.as_deref() == Some("Dmel")) {
+                    (stripped, Some("Dmel"))
+                } else {
+                    (q, species.as_deref())
+                };
             let class = p.data_class.map(DataClass::as_str);
-            let escaped = like_escape(q);
-            let rows = self
-                .chado
-                .query(T, "resolve/candidates", &[&q, &species, &class, &escaped])
-                .await?;
-            let cands: Vec<Candidate> = rows
+            let escaped = like_escape(lookup_q);
+            let classes_vec: Option<Vec<String>> = class.map(|c| vec![c.to_string()]);
+            let query_arr = vec![lookup_q.to_owned()];
+            let conn = self.chado.get(T).await?;
+            let cand_params: [&(dyn tokio_postgres::types::ToSql + Sync); 4] =
+                [&lookup_q, &species_opt, &class, &escaped];
+            let exact_params: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
+                [&query_arr, &species_opt, &classes_vec];
+            let (rows, exact_rows) = futures::try_join!(
+                Chado::query_on(&conn, T, "resolve/candidates", &cand_params),
+                Chado::query_on(&conn, T, "resolve/exact_symbols", &exact_params),
+            )?;
+            drop(conn);
+            let mut cands: Vec<Candidate> = rows
                 .iter()
                 .map(|r| Candidate {
                     id: r.get("entity_id"),
@@ -634,13 +796,83 @@ impl FlyBaseServer {
                     score: 0,
                 })
                 .collect();
+            let exact_pool: Vec<ExactRow> = exact_rows
+                .into_iter()
+                .map(|r| ExactRow {
+                    id: r.get("entity_id"),
+                    data_class: r.get("data_class"),
+                    species: r.get::<_, Option<String>>("species").unwrap_or_default(),
+                    matched: r.get("matched"),
+                    name_kind: r.get("name_kind"),
+                    is_current: r.get("is_current"),
+                    symbol: r.get("current_symbol"),
+                })
+                .collect();
+            // Select the winning exact tier across the full pool first, then apply Dmel preference
+            // only *within* that winning tier so a stale Dmel synonym never displaces a current
+            // non-Dmel / disease_model / NULL-species exact symbol.
+            let mut j2g_winners = select_direct_symbol_tier(lookup_q, &exact_pool, false);
+            if species_opt.is_none() && j2g_winners.len() > 1 {
+                let dmel_winners: Vec<&ExactRow> = j2g_winners
+                    .iter()
+                    .copied()
+                    .filter(|r| r.species == "Dmel")
+                    .collect();
+                if !dmel_winners.is_empty() {
+                    j2g_winners = dmel_winners;
+                }
+            }
+            // Merge winning exact rows (including CG/CR/GA annotation IDs and any exact rows that
+            // fell past `candidates.sql`'s LIMIT 200) before ranking.
+            for er in &j2g_winners {
+                if er.name_kind == "annotation_id"
+                    || !cands.iter().any(|c| {
+                        c.id == er.id && c.matched == er.matched && c.name_kind == er.name_kind
+                    })
+                {
+                    cands.push(Candidate {
+                        id: er.id.clone(),
+                        data_class: er.data_class.clone(),
+                        species: er.species.clone(),
+                        symbol: er.symbol.clone(),
+                        matched: er.matched.clone(),
+                        name_kind: er.name_kind.clone(),
+                        is_current: er.is_current,
+                        sim: 1.0,
+                        score: 0,
+                    });
+                }
+            }
             if cands.is_empty() {
                 return Err(ToolError::NotFound {
                     tool: T,
                     message: format!("no FlyBase entity matches '{q}'; try search for free text"),
                 });
             }
-            let ranked = rank(q, cands, species);
+            let mut ranked = rank(lookup_q, cands, species_opt);
+            // Promote the winning Jump-to-Gene tier ahead of fuzzy / wrong-case matches (e.g.
+            // `err` -> erratic over case-insensitive `ERR`, `dl` -> dorsal over `Dl`, `CG9533` ->
+            // Adcy1), without letting a historical synonym displace a current exact-case match
+            // already ranked #1 (such as a current stock number like `6353`).
+            let top_is_current_exact_case = ranked[0].is_current && ranked[0].matched == lookup_q;
+            let winners_are_current_or_ann = j2g_winners
+                .iter()
+                .any(|r| r.is_current || r.name_kind == "annotation_id");
+            if !j2g_winners.is_empty() && (winners_are_current_or_ann || !top_is_current_exact_case)
+            {
+                let winner_ids: HashSet<&str> = j2g_winners.iter().map(|r| r.id.as_str()).collect();
+                let mut promoted = Vec::with_capacity(ranked.len());
+                let mut rest = Vec::with_capacity(ranked.len());
+                for item in ranked {
+                    if winner_ids.contains(item.id.as_str()) {
+                        promoted.push(item);
+                    } else {
+                        rest.push(item);
+                    }
+                }
+                promoted.extend(rest);
+                ranked = promoted;
+            }
             let take_n = if !explicit_limit && ranked[0].score >= 1300 {
                 let exact_cnt = ranked.iter().take_while(|c| c.score >= 1300).count();
                 (exact_cnt + 3).min(limit)
@@ -851,12 +1083,24 @@ mod tests {
         name_kind: &str,
         sym: Option<&str>,
     ) -> ExactRow {
+        er_cur(id, data_class, matched, name_kind, true, sym)
+    }
+
+    fn er_cur(
+        id: &str,
+        data_class: &str,
+        matched: &str,
+        name_kind: &str,
+        is_current: bool,
+        sym: Option<&str>,
+    ) -> ExactRow {
         ExactRow {
             id: id.into(),
             data_class: data_class.into(),
             species: "Dmel".into(),
             matched: matched.into(),
             name_kind: name_kind.into(),
+            is_current,
             symbol: sym.map(str::to_owned),
         }
     }
@@ -999,5 +1243,191 @@ mod tests {
             select_direct_symbol_tier("PALE", &pale, false)[0].id,
             "FBgn0005327"
         );
+    }
+
+    #[test]
+    fn direct_symbol_tier_matches_jump_to_gene_synonyms_and_annotation_ids() {
+        // Renamed gene `rut` / `RUT` / `rutabaga` / `CG9533` -> FBgn0003301 (Adcy1).
+        let rut = vec![
+            er_cur("FBgn0003301", "gene", "rut", "symbol", false, Some("Adcy1")),
+            er_cur("FBgn0003301", "gene", "Rut", "symbol", false, Some("Adcy1")),
+            er_cur("FBgn0003301", "gene", "RUT", "symbol", false, Some("Adcy1")),
+            er_cur(
+                "FBgn0003301",
+                "gene",
+                "rutabaga",
+                "fullname",
+                false,
+                Some("Adcy1"),
+            ),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("rut", &rut, false)[0].id,
+            "FBgn0003301"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("rUt", &rut, false)[0].id,
+            "FBgn0003301"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("rutabaga", &rut, false)[0].id,
+            "FBgn0003301"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("RUTABAGA", &rut, false)[0].id,
+            "FBgn0003301"
+        );
+        // Strict exact-case-current mode ignores non-current synonyms (protects orthologs like TP53).
+        assert!(select_direct_symbol_tier("rut", &rut, true).is_empty());
+
+        // Exact-case historical gene symbol `err` beats case-insensitive current gene symbol `ERR`.
+        let err = vec![
+            er_cur("FBgn0035849", "gene", "ERR", "symbol", true, Some("ERR")),
+            er_cur(
+                "FBgn0000585",
+                "gene",
+                "err",
+                "symbol",
+                false,
+                Some("erratic"),
+            ),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("err", &err, false)[0].id,
+            "FBgn0000585"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("ERR", &err, false)[0].id,
+            "FBgn0035849"
+        );
+        assert_eq!(
+            select_direct_symbol_tier("Err", &err, false)[0].id,
+            "FBgn0035849"
+        );
+        assert!(select_direct_symbol_tier("err", &err, true).is_empty());
+        assert_eq!(
+            select_direct_symbol_tier("ERR", &err, true)[0].id,
+            "FBgn0035849"
+        );
+
+        // Current `cherub` fullname ambiguity is preserved even when one gene also has a stale `cherub` symbol.
+        let cherub = vec![
+            er_cur(
+                "FBgn0000306",
+                "gene",
+                "cherub",
+                "fullname",
+                true,
+                Some("che"),
+            ),
+            er_cur(
+                "FBgn0262972",
+                "gene",
+                "cherub",
+                "fullname",
+                true,
+                Some("lncRNA:cherub"),
+            ),
+            er_cur(
+                "FBgn0262972",
+                "gene",
+                "cherub",
+                "symbol",
+                false,
+                Some("lncRNA:cherub"),
+            ),
+        ];
+        assert_eq!(select_direct_symbol_tier("cherub", &cherub, false).len(), 2);
+
+        // Authoritative annotation ID beats stale synonym on another gene.
+        let cg = vec![
+            er_cur(
+                "FBgn0003301",
+                "gene",
+                "CG9533",
+                "annotation_id",
+                true,
+                Some("Adcy1"),
+            ),
+            er_cur(
+                "FBgn9999999",
+                "gene",
+                "CG9533",
+                "symbol",
+                false,
+                Some("other"),
+            ),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("cg9533", &cg, false)[0].id,
+            "FBgn0003301"
+        );
+        assert!(select_direct_symbol_tier("CG9533", &cg, true).is_empty());
+
+        // Ambiguous stale gene synonyms stay ambiguous (never guess).
+        let amb_stale = vec![
+            er_cur("FBgn0000001", "gene", "foo", "symbol", false, Some("geneA")),
+            er_cur("FBgn0000002", "gene", "foo", "symbol", false, Some("geneB")),
+        ];
+        assert_eq!(select_direct_symbol_tier("foo", &amb_stale, false).len(), 2);
+
+        // Balancer nickname (e.g. CyO) resolves at current nickname tier and ignores stale allele/aberration synonyms,
+        // while never hijacking a gene's exact-case current fullname or strict symbol-only probes.
+        let cyo = vec![
+            er_cur(
+                "FBba0000025",
+                "balancer",
+                "CyO",
+                "nickname",
+                true,
+                Some("CyO"),
+            ),
+            er_cur(
+                "FBab0004786",
+                "aberration",
+                "CyO",
+                "symbol",
+                false,
+                Some("In(2LR)CyO"),
+            ),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("CyO", &cyo, false)[0].id,
+            "FBba0000025"
+        );
+        assert!(select_direct_symbol_tier("CyO", &cyo, true).is_empty());
+
+        let nick_vs_gene_fn = vec![
+            er_cur("FBab0000001", "aberration", "Notch", "nickname", true, None),
+            er_cur("FBgn0004647", "gene", "Notch", "fullname", true, Some("N")),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("Notch", &nick_vs_gene_fn, false)[0].id,
+            "FBgn0004647"
+        );
+
+        // Dedup prefers primary `symbol` over `nickname` regardless of SQL row order.
+        let reversed_order = vec![
+            er_cur(
+                "FBgn0000001",
+                "gene",
+                "foo",
+                "nickname",
+                false,
+                Some("geneA"),
+            ),
+            er_cur("FBgn0000001", "gene", "foo", "symbol", false, Some("geneA")),
+            er_cur("FBgn0000002", "gene", "foo", "symbol", false, Some("geneB")),
+        ];
+        assert_eq!(
+            select_direct_symbol_tier("foo", &reversed_order, false).len(),
+            2
+        );
+
+        // Dmel\ prefix helper.
+        assert_eq!(strip_dmel_prefix("Dmel\\rut"), "rut");
+        assert_eq!(strip_dmel_prefix("dmel\\Adcy1"), "Adcy1");
+        assert_eq!(strip_dmel_prefix("Dmel\\"), "Dmel\\");
+        assert_eq!(strip_dmel_prefix("Hsap\\ADCY1"), "Hsap\\ADCY1");
     }
 }

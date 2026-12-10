@@ -27,7 +27,7 @@ use serde_json::{Map, Value, json};
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DiseaseParams {
-    /// Gene (FBgn), allele (FBal), disease model (FBhh), DOID term (DOID:162), or unambiguous Dmel gene/allele symbol.
+    /// Gene (FBgn), allele (FBal), disease model (FBhh), DOID term (DOID:162), or unambiguous Dmel gene/allele symbol, synonym, or CG/CR ID.
     pub id: String,
     /// Items per paged list (default 25, max 100).
     pub limit: Option<u32>,
@@ -66,7 +66,7 @@ fn annotation_row(r: &tokio_postgres::Row) -> Value {
 impl FlyBaseServer {
     #[tool(
         name = "get_disease_models",
-        description = "Human disease models for a gene, allele (ID or unambiguous Dmel symbol), FBhh entry, or DOID term: Disease Ontology annotations, qualifiers, evidence, references, disease-variant alleles, and FBhh entries. Use get_orthologs for human orthologs."
+        description = "Human disease models for a gene, allele (ID or unambiguous Dmel symbol, synonym, or CG/CR ID), FBhh entry, or DOID term: Disease Ontology annotations, qualifiers, evidence, references, disease-variant alleles, and FBhh entries. Use get_orthologs for human orthologs."
     )]
     pub async fn get_disease_models(
         &self,

@@ -133,7 +133,7 @@ pub struct GetTermParams {
     record_class: Option<String>,
     /// Page size (default 20 children in term report; default 25 in annotation_view; max 100).
     limit: Option<u32>,
-    /// Optional FBgn primary ID filter for go_evidence view.
+    /// Optional FBgn ID or unambiguous Dmel gene symbol, synonym, or CG/CR ID filter for go_evidence view.
     gene_id: Option<String>,
     /// Optional Chado GO qualifier (e.g. involved_in, enables) for go_evidence view.
     go_qualifier: Option<String>,

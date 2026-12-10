@@ -7,6 +7,7 @@ use crate::{
     limits::clamp_limit,
     output::{Envelope, complete},
     server::FlyBaseServer,
+    tools::resolve::{looks_like_fb_id, normalize_fb_prefix, resolve_ids, resolve_symbol_to_id},
 };
 use rmcp::{
     ErrorData, handler::server::wrapper::Parameters, model::CallToolResult, tool, tool_router,
@@ -31,7 +32,7 @@ pub struct ExpressionToolParams {
     pub subcellular_qualifier: Option<String>,
     /// Return distinct alleles (default), observations with citations, or split_system_combinations.
     pub result_type: Option<View>,
-    /// Restrict to results supported by this associated FBal.
+    /// Restrict to results supported by this associated FBal ID or unambiguous Dmel allele symbol/synonym.
     pub allele_id: Option<String>,
     /// Rows per page (default 25, max 100).
     pub limit: Option<u32>,
@@ -85,13 +86,6 @@ impl ExpressionToolParams {
                 "supply at least one stage, anatomy, or subcellular term",
             ));
         }
-        if let Some(id) = &self.allele_id
-            && !id
-                .strip_prefix("FBal")
-                .is_some_and(|s| s.len() == 7 && s.bytes().all(|c| c.is_ascii_digit()))
-        {
-            return Err(invalid("allele_id", "supply an FBal identifier"));
-        }
         Ok(terms)
     }
 }
@@ -119,12 +113,74 @@ impl FlyBaseServer {
                             message: "the release expression tool index is not configured".into(),
                         }
                     })?;
+                    let allele_id = match p.allele_id.as_deref() {
+                        None => None,
+                        Some(raw) => {
+                            let trimmed = raw.trim();
+                            if trimmed.is_empty() || trimmed.len() > 200 {
+                                return Err(invalid(
+                                    "allele_id",
+                                    "supply an FBal ID or unambiguous Dmel allele symbol (1 to 200 bytes)",
+                                ));
+                            }
+                            let norm = normalize_fb_prefix(trimmed).into_owned();
+                            let is_fbal = norm.strip_prefix("FBal").is_some_and(|s| {
+                                s.len() == 7 && s.bytes().all(|c| c.is_ascii_digit())
+                            });
+                            if is_fbal {
+                                let _db_permit = self.limits.light(TOOL).await?;
+                                let st = resolve_ids(&self.chado, TOOL, std::slice::from_ref(&norm))
+                                    .await?
+                                    .remove(0);
+                                match st.status {
+                                    "current" | "updated" => Some(st.current_ids[0].clone()),
+                                    "split" => {
+                                        return Err(ToolError::InvalidInput {
+                                            tool: TOOL,
+                                            arg: "allele_id",
+                                            message: format!(
+                                                "{norm} was split into {}; pick one",
+                                                st.current_ids.join(", ")
+                                            ),
+                                        });
+                                    }
+                                    _ => Some(norm),
+                                }
+                            } else if looks_like_fb_id(&norm) {
+                                return Err(invalid(
+                                    "allele_id",
+                                    "supply an FBal ID or unambiguous Dmel allele symbol",
+                                ));
+                            } else {
+                                let _db_permit = self.limits.light(TOOL).await?;
+                                match resolve_symbol_to_id(
+                                    &self.chado,
+                                    TOOL,
+                                    "allele_id",
+                                    trimmed,
+                                    Some("Dmel"),
+                                    Some(&["allele"]),
+                                    false,
+                                )
+                                .await?
+                                {
+                                    Some(resolved) => Some(resolved),
+                                    None => {
+                                        return Err(invalid(
+                                            "allele_id",
+                                            "supply an FBal ID or unambiguous Dmel allele symbol/synonym",
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    };
                     let permit = self.limits.heavy(TOOL).await?;
                     let page = index
                         .page(
                             terms,
                             p.result_type.unwrap_or_default(),
-                            p.allele_id,
+                            allele_id,
                             clamp_limit(p.limit) as usize,
                             p.offset.unwrap_or(0),
                             permit,

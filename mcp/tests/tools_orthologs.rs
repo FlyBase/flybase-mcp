@@ -130,6 +130,7 @@ async fn human_ortholog_lookup_uses_gene_features_when_transgenes_share_the_symb
         r#"
         create temp table organism(organism_id int, abbreviation text);
         create temp table feature(feature_id int, organism_id int, uniquename text, name text, is_obsolete bool);
+        create temp table name_index(entity_id text, data_class text, species text, name text, name_kind text, is_current bool);
         create temp table db(db_id int, name text);
         create temp table dbxref(dbxref_id int, db_id int, accession text);
         create temp table feature_dbxref(feature_id int, dbxref_id int, is_current bool);
@@ -141,6 +142,14 @@ async fn human_ortholog_lookup_uses_gene_features_when_transgenes_share_the_symb
             (4, 1, 'FBgn0287270', 'Hsap\WNT1', false),
             (5, 1, 'FBog0000215326', 'Hsap\WNT1', false),
             (6, 1, 'FBgn0000001', 'Hsap\transgene-only', false);
+        insert into name_index values
+            ('FBgn0041208', 'gene', 'Hsap', 'Hsap\PAX6', 'symbol', true),
+            ('FBog0000191162', 'ortholog', 'Hsap', 'Hsap\PAX6', 'symbol', true),
+            ('FBog0000191162', 'ortholog', 'Hsap', 'Hsap\PAX6_ALT', 'symbol', true),
+            ('FBog0000000001', 'ortholog', 'Hsap', 'Hsap\PAX6', 'symbol', true),
+            ('FBgn0287270', 'gene', 'Hsap', 'Hsap\WNT1', 'symbol', true),
+            ('FBog0000215326', 'ortholog', 'Hsap', 'Hsap\WNT1', 'symbol', true),
+            ('FBgn0000001', 'gene', 'Hsap', 'Hsap\transgene-only', 'symbol', true);
         insert into db values (1, 'HGNC');
         insert into dbxref values (1, 1, '8620'), (2, 1, '12774');
         insert into feature_dbxref values (1, 1, true), (2, 1, true), (4, 2, true), (5, 2, true);
@@ -159,12 +168,56 @@ async fn human_ortholog_lookup_uses_gene_features_when_transgenes_share_the_symb
         let ids: Vec<&str> = rows.iter().map(|row| row.get("uniquename")).collect();
         assert_eq!(ids, [expected], "{query}");
     }
-    for query in ["transgene-only", "no-such-human-gene"] {
+    for query in ["PAX6_ALT", "transgene-only", "no-such-human-gene"] {
         assert!(
             db.query(sql, &[&query]).await.unwrap().is_empty(),
             "{query}"
         );
     }
+}
+
+#[tokio::test]
+async fn every_hsap_ortholog_feature_name_is_indexed_in_name_index() {
+    support::server::ensure_db();
+    let (db, connection) =
+        tokio_postgres::connect(&support::test_config().chado_url, tokio_postgres::NoTls)
+            .await
+            .unwrap();
+    tokio::spawn(connection);
+    let row = db
+        .query_one(
+            r#"
+            select
+                count(*) as total,
+                count(*) filter (
+                    where not exists (
+                        select 1
+                        from mcp.name_index n
+                        where n.entity_id = f.uniquename
+                          and n.data_class = 'ortholog'
+                          and n.species = 'Hsap'
+                          and n.is_current = true
+                          and n.name_kind = 'symbol'
+                          and lower(n.name) = lower(f.name)
+                    )
+                ) as missing
+            from feature f
+            join organism o on o.organism_id = f.organism_id and o.abbreviation = 'Hsap'
+            where f.is_obsolete = false
+              and f.uniquename like 'FBog%'
+              and left(f.name, 5) = 'Hsap\'
+            "#,
+            &[],
+        )
+        .await
+        .unwrap();
+    let total: i64 = row.get("total");
+    let missing: i64 = row.get("missing");
+    assert!(total > 0, "expected active Hsap FBog features");
+    assert_eq!(
+        missing, 0,
+        "active Hsap FBog canonical feature.name rows missing from mcp.name_index"
+    );
 }
 
 #[tokio::test]

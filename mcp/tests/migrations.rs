@@ -195,3 +195,89 @@ FBgn0004647\tN\tHGNC:7884\tMIM:164951\tNOTCH4\t5\t\t\n\
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn by_human_falls_back_to_hgnc_dbxref_when_ortholog_view_lacks_accession() {
+    let _serial = MIGRATE.lock().await;
+    support::server::ensure_db();
+    let mut db = client().await;
+    let tx = db.transaction().await.unwrap();
+    // Synthetic IDs absent from dataclass_relationship.gene_human_orthologv2 force hv.accession IS NULL,
+    // exercising the feature_dbxref HGNC fallback and mcp.diopt_orthologs join inside a rolled-back tx.
+    tx.batch_execute(
+        r#"
+        create temp table organism(organism_id int, abbreviation text) on commit drop;
+        create temp table cvterm(cvterm_id int, name text) on commit drop;
+        create temp table feature(feature_id int, organism_id int, uniquename text, name text, is_obsolete bool) on commit drop;
+        create temp table feature_relationship(subject_id int, object_id int, type_id int, value text) on commit drop;
+        create temp table db(db_id int, name text) on commit drop;
+        create temp table dbxref(dbxref_id int, db_id int, accession text) on commit drop;
+        create temp table feature_dbxref(feature_id int, dbxref_id int, is_current bool) on commit drop;
+        insert into organism values (1, 'Hsap'), (2, 'Dmel');
+        insert into cvterm values (1, 'orthologous_to');
+        insert into feature values
+            (10, 1, 'FBog9999999999', 'Hsap\SYNTH1', false),
+            (11, 1, 'FBog9999999998', 'Hsap\SYNTH2', false),
+            (12, 1, 'FBog9999999997', 'Hsap\NOHGNC', false),
+            (20, 2, 'FBgn9999999999', 'synth', false);
+        insert into feature_relationship values
+            (10, 20, 1, E'diopt methods:\tOnlyOneMethod\ndiopt best_score:\tYes'),
+            (11, 20, 1, E'diopt methods:\tOnlyOneMethod\ndiopt best_score:\tYes'),
+            (12, 20, 1, E'diopt methods:\tMethodA,MethodB\ndiopt best_score:\tNo');
+        insert into db values (1, 'HGNC'), (2, 'OTHER');
+        insert into dbxref values (1, 1, '999999'), (2, 1, '111111'), (3, 2, '000001'), (4, 1, '999998');
+        insert into feature_dbxref values
+            (10, 1, true),
+            (10, 2, false),
+            (10, 3, true),
+            (11, 1, true),
+            (11, 4, true),
+            (12, 2, false);
+        insert into mcp.diopt_orthologs
+            (dmel_gene_id, dmel_symbol, hgnc_id, omim_gene_id, human_symbol, score, omim_phenotype_ids, omim_phenotypes)
+        values
+            ('FBgn9999999999', 'synth', 'HGNC:999999', null, 'SYNTH1', 13, '999999', '999999[SYNTHETIC PHENOTYPE 1]'),
+            ('FBgn9999999999', 'synth', 'HGNC:999998', null, 'SYNTH2', 12, '999998', '999998[SYNTHETIC PHENOTYPE 2]');
+        "#,
+    )
+    .await
+    .unwrap();
+    let sql = include_str!("../sql/queries/orthologs/by_human.sql");
+    let min_score: Option<i32> = None;
+
+    // Single current HGNC skips non-current and non-HGNC dbxrefs and joins mcp.diopt_orthologs.
+    let rows = tx
+        .query(sql, &[&"FBog9999999999", &min_score, &false])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get::<_, &str>("gene_id"), "FBgn9999999999");
+    assert_eq!(rows[0].get::<_, Option<i32>>("score"), Some(13));
+    assert_eq!(
+        rows[0].get::<_, Option<&str>>("omim_phenotypes"),
+        Some("999999[SYNTHETIC PHENOTYPE 1]")
+    );
+
+    // Multiple current HGNCs deterministically select the lowest accession ('999998' < '999999').
+    let rows = tx
+        .query(sql, &[&"FBog9999999998", &min_score, &false])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get::<_, Option<i32>>("score"), Some(12));
+    assert_eq!(
+        rows[0].get::<_, Option<&str>>("omim_phenotypes"),
+        Some("999998[SYNTHETIC PHENOTYPE 2]")
+    );
+
+    // Missing current HGNC leaves dio unmatched and falls back to the DIOPT method count.
+    let rows = tx
+        .query(sql, &[&"FBog9999999997", &min_score, &false])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get::<_, Option<i32>>("score"), Some(2));
+    assert_eq!(rows[0].get::<_, Option<&str>>("omim_phenotypes"), None);
+
+    tx.rollback().await.unwrap();
+}

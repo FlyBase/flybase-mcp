@@ -1,9 +1,10 @@
 -- $1 feature identifier, $2 fetch, $3 offset.
+-- Uses mcp.feature_phenotype_genotype (migration 011_phenotype_summary) to skip stock-only genotypes.
 with gts as (
-  select distinct g.genotype_id, g.uniquename
-  from feature a join feature_genotype fg on fg.feature_id = a.feature_id
-  join genotype g on g.genotype_id = fg.genotype_id
-  where a.uniquename = $1 and g.uniquename not like 'OBSOLETE%'
+  select distinct fpg.genotype_id, fpg.genotype_uniquename as uniquename
+  from feature a
+  join mcp.feature_phenotype_genotype fpg on fpg.feature_id = a.feature_id
+  where a.uniquename = $1
 ), statements as (
   select gts.genotype_id, gts.uniquename as genotype, p.phenotype_id, ps.phenstatement_id as statement_id,
     coalesce(nullif(obs.name, 'unspecified'), cval.name) as phenotype,

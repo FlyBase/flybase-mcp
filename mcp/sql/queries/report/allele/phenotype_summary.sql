@@ -1,6 +1,10 @@
+-- $1 feature uniquename, $2 fetch limit.
+-- Backed by mcp.feature_phenotype_genotype (migration 011_phenotype_summary) to skip stock-only genotypes.
 with gts as (
-  select distinct g.genotype_id from feature a join feature_genotype fg on fg.feature_id = a.feature_id join genotype g on g.genotype_id = fg.genotype_id
-  where a.uniquename = $1 and g.uniquename not like 'OBSOLETE%'
+  select distinct fpg.genotype_id
+  from feature a
+  join mcp.feature_phenotype_genotype fpg on fpg.feature_id = a.feature_id
+  where a.uniquename = $1
 ), ph as (
   select case when obs.name = 'unspecified' then cval.cvterm_id else obs.cvterm_id end as term_id
   from gts join phenstatement ps on ps.genotype_id = gts.genotype_id

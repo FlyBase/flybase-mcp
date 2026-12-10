@@ -558,6 +558,19 @@ from migration `010_reference_doi`. The normal MCP release migration refreshes
 the view from Chado publication cross-references. It includes obsolete records
 and grants the service's read-only role access to the view.
 
+## Report phenotype indexes
+
+Default `get_report` phenotype summaries and allele/aberration/balancer
+phenotype pages use `mcp.feature_phenotype_genotype` and
+`mcp.gene_phenotype_summary` from migration `011_phenotype_summary`. The normal
+MCP release migration rebuilds both derived tables from `feature_genotype`,
+`genotype`, `phenstatement`, `phenotype`, and `alleleof` relationships, skipping
+stock-only genotypes that carry no phenotype statements, and grants read access
+to `flybase_mcp`. When adding this migration in place on an already-serving
+database (rather than a fresh release restore), apply `011_phenotype_summary.sql`
+standalone in a transaction and record it in `mcp.migration_log` so earlier
+destructive rebuild migrations (`002`–`008`) do not run against live traffic.
+
 ## Capability discovery
 
 `find_capabilities` searches a release-matched catalog of FlyBase MCP tools and fixed selectors in-process

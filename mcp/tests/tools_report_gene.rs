@@ -46,6 +46,69 @@ async fn gene_default_sections() {
 }
 
 #[tokio::test]
+async fn gene_phenotype_summary_matches_base_chado_tables() {
+    let c = client().await;
+    let s = call(
+        &c,
+        "get_report",
+        json!({"id": "FBgn0004647", "sections": ["phenotype_summary"], "limit_per_section": 10}),
+    )
+    .await;
+    let items: Vec<(String, Option<String>, i64)> = s["sections"]["phenotype_summary"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["phenotype"].as_str().unwrap().to_owned(),
+                i.get("term_id").and_then(|v| v.as_str()).map(str::to_owned),
+                i["allele_count"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert!(!items.is_empty());
+
+    let (db, conn) =
+        tokio_postgres::connect(&support::test_config().chado_url, tokio_postgres::NoTls)
+            .await
+            .unwrap();
+    tokio::spawn(conn);
+    let expected: Vec<(String, Option<String>, i64)> = db
+        .query(
+            "with ph as (
+               select a.feature_id as allele_id,
+                      case when obs.name = 'unspecified' then cval.cvterm_id else obs.cvterm_id end as term_id
+               from feature g
+               join feature_relationship ar on ar.object_id = g.feature_id
+               join cvterm art on art.cvterm_id = ar.type_id and art.name = 'alleleof'
+               join feature a on a.feature_id = ar.subject_id and a.is_obsolete = false
+               join feature_genotype fg on fg.feature_id = a.feature_id
+               join genotype gt on gt.genotype_id = fg.genotype_id and gt.uniquename not like 'OBSOLETE%'
+               join phenstatement ps on ps.genotype_id = fg.genotype_id
+               join phenotype p on p.phenotype_id = ps.phenotype_id
+               left join cvterm obs on obs.cvterm_id = p.observable_id
+               left join cvterm cval on cval.cvterm_id = p.cvalue_id
+               where g.uniquename = 'FBgn0004647'
+             )
+             select t.name as term,
+                    (select db.name || ':' || d.accession from dbxref d join db on db.db_id = d.db_id where d.dbxref_id = t.dbxref_id) as term_id,
+                    count(distinct ph.allele_id) as allele_count
+             from ph join cvterm t on t.cvterm_id = ph.term_id
+             where t.name <> 'unspecified'
+             group by t.name, t.dbxref_id
+             order by allele_count desc, t.name, term_id
+             limit 10",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(items, expected);
+}
+
+#[tokio::test]
 async fn full_gene_go_preserves_negation_and_source() {
     let c = client().await;
     let report = call(
@@ -67,7 +130,11 @@ async fn full_gene_go_preserves_negation_and_source() {
     let summary = report["sections"]["go_summary"]["biological_process"]
         .as_array()
         .unwrap();
-    assert!(summary.iter().any(|row| row["term_id"] == "GO:0007219"));
+    let notch_signaling = summary
+        .iter()
+        .find(|row| row["term_id"] == "GO:0007219")
+        .expect("GO:0007219 in go_summary");
+    assert_eq!(notch_signaling["evidence"], "IMP");
     assert!(summary.iter().all(|row| row["term_id"] != "GO:0007615"));
 }
 

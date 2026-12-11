@@ -1,8 +1,9 @@
 -- $1 dataset, $2 samples text[], $3 ops text[], $4 values real[], $5 limit bigint, $6 offset bigint.
 -- Merge bounds per sample so each sample executes an indexable B-tree range scan on
--- rnaseq_expression_ds_sample_cover (eligible for Index-Only Scans once vacuumed), reuse the
--- materialized matched_rows to build page values without re-scanning mcp.rnaseq_expression,
--- and look up gene symbols from feature only for the returned page.
+-- rnaseq_expression_ds_sample_cover (eligible for Index-Only Scans once vacuumed), track matched
+-- samples with a duplicate-safe bitmask (`MAX_CONDITIONS = 10` fits easily in bigint) so PostgreSQL
+-- can HashAggregate without sorting, reuse matched_rows to build page values without re-scanning
+-- mcp.rnaseq_expression, and look up gene symbols from feature only for the returned page.
 with raw_cond as (
   select c.sample, c.op, c.v, c.n
   from unnest($2::text[], $3::text[], $4::real[]) with ordinality as c(sample, op, v, n)
@@ -13,12 +14,13 @@ sample_cond as (
          coalesce(min(v) filter (where op in ('lte', 'lt', 'eq')), 'infinity'::real) as hi,
          max(v) filter (where op = 'gt') as gt_v,
          min(v) filter (where op = 'lt') as lt_v,
-         bool_or(n = 1) as is_first
+         bool_or(n = 1) as is_first,
+         (1::bigint << (row_number() over (order by sample) - 1)::int) as bit
   from raw_cond
   group by sample
 ),
 matched_rows as materialized (
-  select e.gene_id, e.sample, e.value, sc.is_first
+  select e.gene_id, e.sample, e.value, sc.is_first, sc.bit
   from sample_cond sc
   join mcp.rnaseq_expression e
     on e.dataset = $1
@@ -34,7 +36,7 @@ hits as (
          max(value) filter (where is_first) as first_value
   from matched_rows
   group by gene_id
-  having count(distinct sample) = (select count(*) from sample_cond)
+  having bit_or(bit) = (select sum(bit)::bigint from sample_cond)
 ),
 page as (
   select h.gene_id, h.first_value

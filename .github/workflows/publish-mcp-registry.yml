@@ -1,0 +1,74 @@
+name: publish-mcp-registry
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-mcp-registry
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.24
+      MCP_PUBLISHER_SHA256: 6755b59d59dd0504b130b5d77bbbd7f21ba00f403d6cad035d478b64548a5bad
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Verify server.json version matches release tag
+        run: |
+          set -euo pipefail
+          SERVER_VERSION="$(jq -r '.version' server.json)"
+          SERVER_NAME="$(jq -r '.name' server.json)"
+          if [ -z "$SERVER_VERSION" ] || [ "$SERVER_VERSION" = "null" ]; then
+            echo "server.json is missing version" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF_NAME}" != "v${SERVER_VERSION}" ]; then
+            echo "Must publish from exact release tag v${SERVER_VERSION} (got ${GITHUB_REF_TYPE}:${GITHUB_REF_NAME})" >&2
+            exit 1
+          fi
+          echo "SERVER_VERSION=$SERVER_VERSION" >> "$GITHUB_ENV"
+          echo "SERVER_NAME=$SERVER_NAME" >> "$GITHUB_ENV"
+
+      - name: Install verified mcp-publisher
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" \
+            -o "${RUNNER_TEMP}/mcp-publisher.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  ${RUNNER_TEMP}/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/mcp-publisher.tar.gz" -C "${RUNNER_TEMP}" mcp-publisher
+          chmod +x "${RUNNER_TEMP}/mcp-publisher"
+
+      - name: Validate and publish server.json to Official MCP Registry
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MCP_PRIVATE_KEY}" ]; then
+            echo "Repository secret MCP_PRIVATE_KEY is not set" >&2
+            exit 1
+          fi
+          "${RUNNER_TEMP}/mcp-publisher" validate server.json
+          "${RUNNER_TEMP}/mcp-publisher" login dns --domain flybase.org
+          "${RUNNER_TEMP}/mcp-publisher" publish server.json
+
+      - name: Verify published registry entry
+        run: |
+          set -euo pipefail
+          ENCODED_NAME="$(python3 -c 'import urllib.parse, os; print(urllib.parse.quote(os.environ["SERVER_NAME"], safe=""))')"
+          URL="https://registry.modelcontextprotocol.io/v0.1/servers/${ENCODED_NAME}/versions/${SERVER_VERSION}"
+          BODY="$(curl -fsS "$URL")"
+          echo "$BODY" | jq '{name: .server.name, version: .server.version, status: ._meta["io.modelcontextprotocol.registry/official"].status}'
+          PUBLISHED="$(echo "$BODY" | jq -r '.server.version')"
+          test "$PUBLISHED" = "$SERVER_VERSION"

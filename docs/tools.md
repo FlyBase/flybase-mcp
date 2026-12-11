@@ -1282,42 +1282,6 @@ Return FASTA sequence for a FlyBase ID, symbol, synonym, or CG/CR/GA annotation 
 
 ```json
 {
-  "$defs": {
-    "Region": {
-      "additionalProperties": false,
-      "properties": {
-        "chromosome": {
-          "description": "Chromosome arm name as in FlyBase (X, 2L, 2R, 3L, 3R, 4, Y).",
-          "type": "string"
-        },
-        "end": {
-          "description": "1-based inclusive end.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "start": {
-          "description": "1-based inclusive start.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "strand": {
-          "description": "1 or -1 (default 1).",
-          "maximum": 127,
-          "minimum": -128,
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "chromosome",
-        "start",
-        "end"
-      ],
-      "type": "object"
-    }
-  },
   "additionalProperties": false,
   "properties": {
     "id": {
@@ -1370,7 +1334,38 @@ Return FASTA sequence for a FlyBase ID, symbol, synonym, or CG/CR/GA annotation 
     "region": {
       "anyOf": [
         {
-          "$ref": "#/$defs/Region"
+          "additionalProperties": false,
+          "properties": {
+            "chromosome": {
+              "description": "Chromosome arm name as in FlyBase (X, 2L, 2R, 3L, 3R, 4, Y).",
+              "type": "string"
+            },
+            "end": {
+              "description": "1-based inclusive end.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "start": {
+              "description": "1-based inclusive start.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "strand": {
+              "description": "1 or -1 (default 1).",
+              "maximum": 127,
+              "minimum": -128,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ],
+          "type": "object"
         },
         {
           "type": "null"
@@ -1381,7 +1376,38 @@ Return FASTA sequence for a FlyBase ID, symbol, synonym, or CG/CR/GA annotation 
     "regions": {
       "description": "Bulk Dmel genomic regions (1-50, input order).",
       "items": {
-        "$ref": "#/$defs/Region"
+        "additionalProperties": false,
+        "properties": {
+          "chromosome": {
+            "description": "Chromosome arm name as in FlyBase (X, 2L, 2R, 3L, 3R, 4, Y).",
+            "type": "string"
+          },
+          "end": {
+            "description": "1-based inclusive end.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start": {
+            "description": "1-based inclusive start.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "strand": {
+            "description": "1 or -1 (default 1).",
+            "maximum": 127,
+            "minimum": -128,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "chromosome",
+          "start",
+          "end"
+        ],
+        "type": "object"
       },
       "type": [
         "array",
@@ -2658,25 +2684,6 @@ Search FlyBase DIOPT Homologs across 12 species (default exclude_weak=true). Ret
 
 ```json
 {
-  "$defs": {
-    "Species": {
-      "enum": [
-        "Hsap",
-        "Rnor",
-        "Mmus",
-        "Xtro",
-        "Drer",
-        "Dmel",
-        "Agam",
-        "Cele",
-        "Atha",
-        "Scer",
-        "Spom",
-        "Ecol"
-      ],
-      "type": "string"
-    }
-  },
   "additionalProperties": false,
   "properties": {
     "exclude_weak": {
@@ -2701,8 +2708,22 @@ Search FlyBase DIOPT Homologs across 12 species (default exclude_weak=true). Ret
       ]
     },
     "input_species": {
-      "$ref": "#/$defs/Species",
-      "description": "Input gene species."
+      "description": "Input gene species.",
+      "enum": [
+        "Hsap",
+        "Rnor",
+        "Mmus",
+        "Xtro",
+        "Drer",
+        "Dmel",
+        "Agam",
+        "Cele",
+        "Atha",
+        "Scer",
+        "Spom",
+        "Ecol"
+      ],
+      "type": "string"
     },
     "limit": {
       "description": "Max rows per page (default 25, max 100).",
@@ -2723,7 +2744,21 @@ Search FlyBase DIOPT Homologs across 12 species (default exclude_weak=true). Ret
     "output_species": {
       "description": "Target species (omit for website defaults).",
       "items": {
-        "$ref": "#/$defs/Species"
+        "enum": [
+          "Hsap",
+          "Rnor",
+          "Mmus",
+          "Xtro",
+          "Drer",
+          "Dmel",
+          "Agam",
+          "Cele",
+          "Atha",
+          "Scer",
+          "Spom",
+          "Ecol"
+        ],
+        "type": "string"
       },
       "type": [
         "array",

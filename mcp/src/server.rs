@@ -714,36 +714,41 @@ fn compact_schema_root(root: &mut serde_json::Map<String, serde_json::Value>) {
     let mut val = Value::Object(std::mem::take(root));
     strip_schema_noise(&mut val);
 
-    // Inline any `$defs` entry referenced only once so callers do not pay `$ref`/`$defs` overhead.
+    // Inline all non-recursive `$defs` entries so MCP directory/client validators that do not
+    // dereference `$ref` (such as Claude Connectors) always see explicit parameter types inline.
     if let Value::Object(map) = &mut val
         && let Some(Value::Object(mut defs)) = map.remove("$defs")
     {
-        let mut ref_counts: std::collections::HashMap<String, usize> =
-            std::collections::HashMap::new();
-        count_refs(&Value::Object(map.clone()), &mut ref_counts);
-        for v in defs.values() {
-            count_refs(v, &mut ref_counts);
+        let lookup: serde_json::Map<String, Value> = defs
+            .iter()
+            .map(|(k, v)| (format!("#/$defs/{k}"), v.clone()))
+            .collect();
+        let mut body = Value::Object(std::mem::take(map));
+        let mut active = Vec::new();
+        inline_refs(&mut body, &lookup, &mut active);
+        if let Value::Object(m) = body {
+            *map = m;
         }
-        let mut single_use = serde_json::Map::new();
-        defs.retain(|k, v| {
-            let key = format!("#/$defs/{k}");
-            if ref_counts.get(&key).copied().unwrap_or(0) <= 1 {
-                single_use.insert(key, v.clone());
-                false
-            } else {
-                true
-            }
-        });
-        if !single_use.is_empty() {
-            let mut body = Value::Object(std::mem::take(map));
-            inline_refs(&mut body, &single_use);
-            if let Value::Object(m) = body {
-                *map = m;
-            }
-            for v in defs.values_mut() {
-                inline_refs(v, &single_use);
+        // Keep any definitions still referenced from the root, plus their transitive dependencies
+        // (for genuinely recursive schemas).
+        let mut reachable = std::collections::HashMap::new();
+        count_refs(&Value::Object(map.clone()), &mut reachable);
+        let mut queue: Vec<String> = reachable.keys().cloned().collect();
+        while let Some(ref_key) = queue.pop() {
+            if let Some(name) = ref_key.strip_prefix("#/$defs/")
+                && let Some(def_val) = defs.get(name)
+            {
+                let mut nested = std::collections::HashMap::new();
+                count_refs(def_val, &mut nested);
+                for nested_key in nested.into_keys() {
+                    if !reachable.contains_key(&nested_key) {
+                        reachable.insert(nested_key.clone(), 1);
+                        queue.push(nested_key);
+                    }
+                }
             }
         }
+        defs.retain(|k, _| reachable.contains_key(&format!("#/$defs/{k}")));
         if !defs.is_empty() {
             map.insert("$defs".into(), Value::Object(defs));
         }
@@ -811,11 +816,16 @@ fn count_refs(v: &serde_json::Value, counts: &mut std::collections::HashMap<Stri
     }
 }
 
-fn inline_refs(v: &mut serde_json::Value, defs: &serde_json::Map<String, serde_json::Value>) {
+fn inline_refs(
+    v: &mut serde_json::Value,
+    defs: &serde_json::Map<String, serde_json::Value>,
+    active: &mut Vec<String>,
+) {
     use serde_json::Value;
     match v {
         Value::Object(map) => {
             if let Some(Value::String(r)) = map.get("$ref").cloned()
+                && !active.contains(&r)
                 && let Some(target) = defs.get(&r)
             {
                 map.remove("$ref");
@@ -824,17 +834,18 @@ fn inline_refs(v: &mut serde_json::Value, defs: &serde_json::Map<String, serde_j
                         map.entry(tk.clone()).or_insert_with(|| tv.clone());
                     }
                 }
-                // Recursively inline nested single-use refs inside the just-inlined target.
-                inline_refs(v, defs);
+                active.push(r);
+                inline_refs(v, defs, active);
+                active.pop();
                 return;
             }
             for child in map.values_mut() {
-                inline_refs(child, defs);
+                inline_refs(child, defs, active);
             }
         }
         Value::Array(items) => {
             for item in items {
-                inline_refs(item, defs);
+                inline_refs(item, defs, active);
             }
         }
         _ => {}
@@ -846,7 +857,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compact_tool_schemas_strips_noise_and_preserves_valid_refs() {
+    fn compact_tool_schemas_strips_noise_and_inlines_defs() {
         let router = FlyBaseServer::all_tool_routers();
         let tools = router.list_all();
         assert_eq!(tools.len(), 37);
@@ -863,7 +874,46 @@ mod tests {
                 "{} must preserve additionalProperties:false to match Serde deny_unknown_fields",
                 t.name
             );
+            assert!(!s.contains("\"$defs\""), "{} kept $defs", t.name);
+            assert!(!s.contains("\"$ref\""), "{} kept $ref", t.name);
+            if let Some(props) = t.input_schema.get("properties").and_then(|v| v.as_object()) {
+                for (pname, pschema) in props {
+                    let obj = pschema
+                        .as_object()
+                        .unwrap_or_else(|| panic!("{}.{pname} is not a schema object", t.name));
+                    assert!(
+                        obj.contains_key("type") || obj.contains_key("anyOf"),
+                        "{}.{pname} missing explicit type/anyOf: {pschema}",
+                        t.name
+                    );
+                }
+            }
         }
+    }
+
+    #[test]
+    fn compact_schema_root_preserves_mutually_recursive_defs() {
+        let mut root: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_value(serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "node": { "$ref": "#/$defs/A" }
+                },
+                "$defs": {
+                    "A": { "type": "object", "properties": { "b": { "$ref": "#/$defs/B" } } },
+                    "B": { "type": "object", "properties": { "a": { "$ref": "#/$defs/A" } } },
+                    "Unused": { "type": "string" }
+                }
+            }))
+            .unwrap();
+        compact_schema_root(&mut root);
+        let defs = root
+            .get("$defs")
+            .and_then(|v| v.as_object())
+            .expect("recursive defs retained");
+        assert!(defs.contains_key("A"));
+        assert!(defs.contains_key("B"));
+        assert!(!defs.contains_key("Unused"));
     }
 
     #[test]

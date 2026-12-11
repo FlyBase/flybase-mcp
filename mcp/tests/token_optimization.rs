@@ -40,8 +40,8 @@ async fn tools_list_is_compacted_and_schema_clean() {
     assert_no_schema_noise(&wire);
     let wire_bytes = serde_json::to_string(&wire).unwrap().len();
     assert!(
-        wire_bytes < 60_000,
-        "tools/list payload should be well under 60 KB after compaction, got {wire_bytes}"
+        wire_bytes < 68_000,
+        "tools/list payload should be under 68 KB after compaction and annotations, got {wire_bytes}"
     );
 }
 

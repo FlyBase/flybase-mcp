@@ -903,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "flybase-mcp"
-version = "1.2.9"
+version = "1.2.10"
 dependencies = [
  "anyhow",
  "async-trait",

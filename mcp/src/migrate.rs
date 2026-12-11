@@ -51,6 +51,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "012_search_and_species_indexes",
         include_str!("../sql/migrations/012_search_and_species_indexes.sql"),
     ),
+    (
+        "013_rnaseq_expression_covering",
+        include_str!("../sql/migrations/013_rnaseq_expression_covering.sql"),
+    ),
 ];
 
 /// The database's own explanation of a failure (SQLSTATE and message) when there is one, else the client error.

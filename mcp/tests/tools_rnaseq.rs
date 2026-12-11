@@ -166,6 +166,75 @@ async fn page_past_the_end_keeps_the_total() {
 }
 
 #[tokio::test]
+async fn same_sample_range_and_contradictory_bounds() {
+    let c = client().await;
+    // Closed range on one sample combined with a second sample (3 raw conditions across 2 samples).
+    // Notch has Adult_Female_Ovary = 64 and L3_CNS = 57 in FlyAtlas2.
+    let range = call(
+        &c,
+        "rnaseq_profile_search",
+        json!({"conditions": [
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "gte", "value": 63},
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "lte", "value": 65},
+            {"dataset": "FlyAtlas2", "sample": "L3_CNS", "operator": "gt", "value": 56}
+        ], "limit": 100}),
+    )
+    .await;
+    let genes = range["genes"].as_array().unwrap();
+    assert!(genes.iter().any(|g| g["id"] == "FBgn0004647"));
+    for g in genes {
+        let ovary = g["values"]["Adult_Female_Ovary"].as_f64().unwrap();
+        let cns = g["values"]["L3_CNS"].as_f64().unwrap();
+        assert!((63.0..=65.0).contains(&ovary), "out of range: {ovary}");
+        assert!(cns > 56.0, "second sample failed: {cns}");
+    }
+    // Strict boundary exclusion on the same sample must exclude Notch (Adult_Female_Ovary = 64).
+    for (op, val) in [("gt", 64), ("lt", 64)] {
+        let strict = call(
+            &c,
+            "rnaseq_profile_search",
+            json!({"conditions": [
+                {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": op, "value": val},
+                {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": if op == "gt" { "lte" } else { "gte" }, "value": if op == "gt" { 65 } else { 63 }},
+                {"dataset": "FlyAtlas2", "sample": "L3_CNS", "operator": "gt", "value": 56}
+            ], "limit": 100}),
+        )
+        .await;
+        assert!(
+            !strict["genes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|g| g["id"] == "FBgn0004647"),
+            "Notch should be excluded by strict {op} {val}"
+        );
+    }
+    // Contradictory bounds on the same sample must return 0 hits (and never error).
+    for pair in [
+        json!([
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "gte", "value": 70},
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "lte", "value": 60}
+        ]),
+        json!([
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "gt", "value": 64},
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "lt", "value": 64}
+        ]),
+        json!([
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "eq", "value": 64},
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "gt", "value": 64}
+        ]),
+        json!([
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "eq", "value": 64},
+            {"dataset": "FlyAtlas2", "sample": "Adult_Female_Ovary", "operator": "lt", "value": 64}
+        ]),
+    ] {
+        let empty = call(&c, "rnaseq_profile_search", json!({"conditions": pair})).await;
+        assert_eq!(empty["total"], 0);
+        assert_eq!(empty["genes"].as_array().unwrap().len(), 0);
+    }
+}
+
+#[tokio::test]
 async fn padded_names_match_and_values_echo_as_given() {
     let c = client().await;
     let s = call(

@@ -111,6 +111,47 @@ async fn migrations_apply_twice_and_populate() {
         .unwrap()
         .get(0);
     assert!(pub_miniref_idx, "pub_miniref_trgm index exists");
+    // Re-applying 013 standalone against the existing table must be idempotent, retain
+    // rnaseq_expression_gene, drop the superseded rnaseq_expression_ds_sample index, and keep
+    // a valid INCLUDE (gene_id) covering index.
+    c.batch_execute(include_str!(
+        "../sql/migrations/013_rnaseq_expression_covering.sql"
+    ))
+    .await
+    .unwrap();
+    let rnaseq_indexes: Vec<(String, String, bool)> = c
+        .query(
+            "select p.indexname::text, p.indexdef::text, i.indisvalid
+             from pg_indexes p
+             join pg_class cl on cl.relname = p.indexname
+             join pg_namespace ns on ns.oid = cl.relnamespace and ns.nspname = p.schemaname
+             join pg_index i on i.indexrelid = cl.oid
+             where p.schemaname = 'mcp' and p.tablename = 'rnaseq_expression'
+             order by 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    let rnaseq_index_names: Vec<&str> = rnaseq_indexes.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(
+        rnaseq_index_names,
+        [
+            "rnaseq_expression_ds_sample_cover",
+            "rnaseq_expression_gene"
+        ]
+    );
+    assert!(
+        rnaseq_indexes[0].1.contains("INCLUDE (gene_id)"),
+        "covering index must include gene_id: {}",
+        rnaseq_indexes[0].1
+    );
+    assert!(
+        rnaseq_indexes[0].2,
+        "rnaseq_expression_ds_sample_cover must be valid"
+    );
     let notch: i64 = c
         .query_one(
             "select count(*) from mcp.name_index where entity_id = 'FBgn0004647'",

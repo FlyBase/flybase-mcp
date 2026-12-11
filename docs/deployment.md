@@ -582,6 +582,20 @@ trigram index on `public.pub (miniref)` (pairing with `pub_title_trgm` from
 `012_search_and_species_indexes.sql` standalone in a transaction and record it
 in `mcp.migration_log` when upgrading an already-serving database in place.
 
+## RNA-seq covering index
+
+Migration `013_rnaseq_expression_covering` replaces `mcp.rnaseq_expression_ds_sample`
+with the covering index `mcp.rnaseq_expression_ds_sample_cover (dataset, sample, value) INCLUDE (gene_id)`
+so `rnaseq_profile_search` range scans can run as Index-Only Scans without random heap
+fetches for `gene_id`. On fresh release restores, `flybase-mcp migrate` applies `013`
+automatically; run `VACUUM ANALYZE mcp.rnaseq_expression` afterward (outside a transaction)
+if you want immediate visibility-map coverage before autovacuum finishes. When upgrading an
+already-serving database in place without blocking concurrent reads, run each step outside
+a transaction: `CREATE INDEX CONCURRENTLY IF NOT EXISTS rnaseq_expression_ds_sample_cover ON mcp.rnaseq_expression (dataset, sample, value) INCLUDE (gene_id)`,
+verify `indisvalid = true`, run `VACUUM ANALYZE mcp.rnaseq_expression`, then
+`DROP INDEX CONCURRENTLY IF EXISTS mcp.rnaseq_expression_ds_sample`, and record
+`013_rnaseq_expression_covering` in `mcp.migration_log`.
+
 ## Capability discovery
 
 `find_capabilities` searches a release-matched catalog of FlyBase MCP tools and fixed selectors in-process

@@ -18,6 +18,7 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, ErrorCode, Implementation,
         InitializeRequestParams, InitializeResult, ServerCapabilities, ServerConfig,
+        ToolAnnotations,
     },
     service::RequestContext,
     tool_handler,
@@ -209,6 +210,7 @@ impl FlyBaseServer {
             + Self::tool_router_wiki()
             + Self::tool_router_help();
         compact_tool_schemas(&mut router);
+        apply_tool_annotations(&mut router);
         router
     }
 
@@ -635,6 +637,77 @@ fn compact_tool_schemas(router: &mut ToolRouter<FlyBaseServer>) {
     }
 }
 
+/// Attach explicit MCP tool titles and behavioral annotations (`readOnlyHint`, `destructiveHint`,
+/// `idempotentHint`, `openWorldHint`) to every registered tool.
+fn apply_tool_annotations(router: &mut ToolRouter<FlyBaseServer>) {
+    for route in router.map.values_mut() {
+        let name = route.attr.name.as_ref();
+        if let Some((title, annotations)) = tool_metadata(name) {
+            route.attr.title = Some(title.to_string());
+            route.attr.annotations = Some(annotations);
+        }
+    }
+}
+
+fn tool_metadata(name: &str) -> Option<(&'static str, ToolAnnotations)> {
+    let title = match name {
+        "batch_download" => "Batch Download",
+        "blast_results" => "Get BLAST Results",
+        "blast_status" => "Check BLAST Job Status",
+        "blast_submit" => "Submit BLAST Search",
+        "convert_coordinates" => "Convert Genomic Coordinates",
+        "convert_records" => "Convert Related Records",
+        "cytosearch" => "Search Cytological Bands",
+        "entities_for_term" => "List Entities for Ontology Term",
+        "export_reference_citations" => "Export Reference Citations",
+        "filter_hitlist" => "Filter HitList",
+        "find_capabilities" => "Find FlyBase Capabilities",
+        "find_expression_tools" => "Find Expression Tools & Drivers",
+        "get_disease_models" => "Get Human Disease Models",
+        "get_gene_groups_and_pathways" => "Get Gene Groups & Pathways",
+        "get_help" => "Get FlyBase MCP Help",
+        "get_interactions" => "Get Genetic & Physical Interactions",
+        "get_orthologs" => "Get Orthologs",
+        "get_report" => "Get FlyBase Report",
+        "get_sequence" => "Get Sequence",
+        "get_stocks" => "Get Fly Stocks",
+        "get_term" => "Get Ontology Term",
+        "get_wiki_page" => "Get FlyBase Wiki Page",
+        "go_ribbon" => "Get GO Ribbon Summary",
+        "hitlist_table" => "Browse HitList Table",
+        "interaction_network" => "Get Interaction Network",
+        "list_species" => "List FlyBase Species",
+        "map_features" => "Map Genomic Features",
+        "record_frequencies" => "Get HitList Term Frequencies",
+        "resolve" => "Resolve FlyBase Identifiers",
+        "rnaseq_by_region" => "Get Regional RNA-seq Signal",
+        "rnaseq_profile_search" => "Search RNA-seq Expression Profiles",
+        "rnaseq_similar_genes" => "Find Co-expressed Genes",
+        "search" => "Search FlyBase Entities",
+        "search_homologs" => "Search Homologs",
+        "search_vocabulary" => "Search Ontologies & Vocabularies",
+        "search_wiki" => "Search FlyBase Wiki",
+        "validate_ids" => "Validate FlyBase IDs & Symbols",
+        _ => return None,
+    };
+
+    // Every FlyBase MCP tool queries FlyBase's own curated release data and wiki (closed world,
+    // non-destructive). Only `blast_submit` allocates a new asynchronous BLAST job on each call.
+    let (read_only, idempotent) = match name {
+        "blast_submit" => (false, false),
+        _ => (true, true),
+    };
+
+    let annotations = ToolAnnotations::from_raw(
+        Some(title.to_string()),
+        Some(read_only),
+        Some(false),
+        Some(idempotent),
+        Some(false),
+    );
+    Some((title, annotations))
+}
+
 fn compact_schema_root(root: &mut serde_json::Map<String, serde_json::Value>) {
     use serde_json::Value;
     root.remove("$schema");
@@ -790,6 +863,111 @@ mod tests {
                 "{} must preserve additionalProperties:false to match Serde deny_unknown_fields",
                 t.name
             );
+        }
+    }
+
+    #[test]
+    fn all_tools_have_explicit_annotations_and_directory_compatible_names() {
+        let router = FlyBaseServer::all_tool_routers();
+        let tools = router.list_all();
+        assert_eq!(tools.len(), 37);
+        for t in &tools {
+            assert!(
+                t.name.len() <= 64,
+                "{} exceeds 64-char directory limit",
+                t.name
+            );
+            let title = t
+                .title
+                .as_deref()
+                .unwrap_or_else(|| panic!("{} missing Tool.title", t.name));
+            assert!(!title.is_empty(), "{} has empty title", t.name);
+            let ann = t
+                .annotations
+                .as_ref()
+                .unwrap_or_else(|| panic!("{} missing Tool.annotations", t.name));
+            assert_eq!(
+                ann.title.as_deref(),
+                Some(title),
+                "{} annotation title",
+                t.name
+            );
+            assert_eq!(
+                ann.destructive_hint,
+                Some(false),
+                "{} destructive_hint",
+                t.name
+            );
+            assert_eq!(
+                ann.open_world_hint,
+                Some(false),
+                "{} open_world_hint",
+                t.name
+            );
+            if t.name.as_ref() == "blast_submit" {
+                assert_eq!(
+                    ann.read_only_hint,
+                    Some(false),
+                    "blast_submit read_only_hint"
+                );
+                assert_eq!(
+                    ann.idempotent_hint,
+                    Some(false),
+                    "blast_submit idempotent_hint"
+                );
+            } else {
+                assert_eq!(ann.read_only_hint, Some(true), "{} read_only_hint", t.name);
+                assert_eq!(
+                    ann.idempotent_hint,
+                    Some(true),
+                    "{} idempotent_hint",
+                    t.name
+                );
+            }
+        }
+        let wire_bytes = serde_json::to_string(&tools).unwrap().len();
+        assert!(
+            wire_bytes < 68_000,
+            "tools/list payload should stay under 68 KB with titles and annotations, got {wire_bytes}"
+        );
+    }
+
+    #[test]
+    fn server_json_and_plugin_manifests_match_package_version() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("workspace parent");
+        let pkg_version = env!("CARGO_PKG_VERSION");
+
+        let server_json: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("server.json")).expect("read server.json"),
+        )
+        .expect("parse server.json");
+        assert_eq!(server_json["version"], pkg_version);
+        assert_eq!(server_json["name"], "org.flybase/flybase-mcp");
+        let desc = server_json["description"]
+            .as_str()
+            .expect("server.json description");
+        assert!(
+            (1..=100).contains(&desc.chars().count()),
+            "server.json description length {} must be 1..=100",
+            desc.chars().count()
+        );
+        assert_eq!(server_json["remotes"][0]["type"], "streamable-http");
+        assert_eq!(
+            server_json["remotes"][0]["url"],
+            "https://mcp.flybase.org/mcp"
+        );
+
+        for rel in [
+            "plugins/flybase/.claude-plugin/plugin.json",
+            "plugins/flybase/.antigravity-plugin/plugin.json",
+        ] {
+            let manifest: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(root.join(rel)).expect("read plugin manifest"),
+            )
+            .expect("parse plugin manifest");
+            assert_eq!(manifest["version"], pkg_version, "{rel} version mismatch");
         }
     }
 }

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "org.flybase/flybase-mcp",
+  "title": "FlyBase MCP Server",
+  "description": "Drosophila genetics, genomics, stocks, ontologies, RNA-seq, orthologs, and BLAST from FlyBase.",
+  "websiteUrl": "https://wiki.flybase.org/wiki/FlyBase:MCP",
+  "repository": {
+    "url": "https://github.com/FlyBase/flybase-mcp",
+    "source": "github"
+  },
+  "version": "1.2.10",
+  "icons": [
+    {
+      "src": "https://flybase.org/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "180x180"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.flybase.org/mcp"
+    }
+  ]
+}

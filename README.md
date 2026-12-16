@@ -2,7 +2,7 @@
 
 Connect your AI assistant directly to FlyBase. Ask plain-language questions about *Drosophila* genes, alleles, stocks, expression, orthologs, genomic regions, BLAST searches, and FlyBase help pages, and get answers backed by live FlyBase data.
 
-No account, API key, or login is required.
+No FlyBase account, API key, or login is required.
 
 - **[Connect your assistant](#connect-your-ai-assistant)**
 - **[Featured use case: manuscript reagent IDs](#featured-use-case-checking-a-manuscript-for-flybase-ids-and-stock-numbers)**
@@ -15,15 +15,31 @@ No account, API key, or login is required.
 
 ## Connect your AI assistant
 
-Use the server address `https://mcp.flybase.org/mcp` in your AI app's connector settings (it is an AI connector address, not a page you open in a web browser). Pick the app you use below.
+FlyBase is available in Anthropic's official **Claude Connectors Directory** and directly at `https://mcp.flybase.org/mcp` (an AI connector address, not a page you open in a web browser). Pick the app you use below.
 
-### Claude.ai and Claude Desktop
+### Claude.ai, Claude Desktop, and Claude mobile
 
-1. In Claude (web or Desktop), open **Customize → Connectors** (shown under **Explore → Plugins** or **Settings → Connectors** on some accounts), click **+**, and choose **Add custom connector**.
-2. Name it **FlyBase**, paste `https://mcp.flybase.org/mcp` as the URL, keep authentication set to none (or leave any optional OAuth fields blank), and click **Add**.
+FlyBase is listed in Anthropic's official Connectors Directory — connecting it once makes it available across **claude.ai** (web), **Claude Desktop**, and **Claude mobile**.
+
+1. Open the **[Claude Connectors Directory](https://claude.ai/customize/connectors)** (in the Claude desktop app, select **Customize → Connectors** in the sidebar, or **Plugins** if shown).
+2. Select **Discover** (if shown), search for **FlyBase**, and open the **FlyBase** listing.
+3. Select **Connect to Claude** (or **Add**). No FlyBase account or API key is required.
+4. Start a chat and ask any FlyBase question (you can also toggle FlyBase per chat from the **+** menu under **Connectors**).
+
+On **Team and Enterprise** plans, an organization Owner selects **Connect for your team** to make FlyBase available to the organization (or uses the dropdown arrow → **Connect just for me** to try it first); each member then connects from the directory. If you don't see a connect button, select **Request** or ask an Owner to add it. See Anthropic's [Get started with connectors guide](https://claude.com/docs/connectors/getting-started) if the menu layout changes.
+
+<details>
+<summary>Adding FlyBase manually by URL (custom connector)</summary>
+
+If you prefer to add the server URL directly instead of using the directory:
+
+1. In Claude (web or desktop), open **Customize → Connectors** (or **Settings → Connectors**), select **Add**, and choose **Add custom connector**.
+2. Name it **FlyBase**, paste `https://mcp.flybase.org/mcp` as the URL, select **Continue**, choose **No sign-in** (if prompted), and select **Add** (or **Connect**).
 3. In any chat, open the **+** menu under **Connectors** and turn on FlyBase.
 
-Free plans include one custom connector. On Team and Enterprise plans, an organization owner adds the connector first under **Organization settings → Connectors**, then each member enables it. Adding a connector in the Claude web interface also makes it available in Claude Desktop. See Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) if the menu layout changes.
+Free plans include one custom connector. On Team and Enterprise plans, an organization Owner adds custom connectors first under **Organization settings → Connectors**, then members select **Connect**. See Anthropic's [custom connector guide](https://claude.com/docs/connectors/custom/add-unlisted) for details.
+
+</details>
 
 ### ChatGPT
 
@@ -35,7 +51,7 @@ Workspace policies control whether custom connectors are enabled on shared accou
 
 ### Claude Code
 
-Inside a Claude Code session:
+If you already connected FlyBase from the Claude Connectors Directory in claude.ai and are signed into Claude Code with your Claude subscription (rather than an API key), it is already available — verify with `/mcp` or `claude mcp list` without installing the plugin again. Otherwise, install the FlyBase plugin inside a Claude Code session:
 
 ```text
 /plugin marketplace add FlyBase/flybase-mcp

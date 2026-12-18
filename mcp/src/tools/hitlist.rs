@@ -28,7 +28,7 @@ const CONVERT: &str = "convert_records";
 const FREQUENCIES: &str = "record_frequencies";
 // These website menu choices were extracted for this release. A matching
 // HTML release footer verifies the response; it cannot verify a new menu.
-const WEBSITE_SELECTOR_RELEASE: &str = "FB2026_03";
+const WEBSITE_SELECTOR_RELEASE: &str = "FB2026_04";
 const MAX_CONVERTED_IDS: usize = 100_000;
 const MAX_CONVERSION_PAGE: usize = 500;
 const MAX_FREQUENCY_PAGE: usize = 100;

@@ -1,0 +1,496 @@
+{
+  "release": "FB2026_04",
+  "sources": {
+    "flyatlas2_rna": {
+      "directory": "flyatlas2_RNA-Seq",
+      "units": "FlyBase genomecov coverage from merged FlyAtlas2 RNA-seq alignments",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/FlyAtlas2_RNA-Seq/FlyAtlas2_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0003498",
+      "measurement": "Published genomic coverage"
+    },
+    "flyatlas2_mirna": {
+      "directory": "flyatlas2_microRNA-Seq",
+      "units": "FlyBase genomecov coverage from merged FlyAtlas2 microRNA-seq alignments",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/FlyAtlas2_RNA-Seq/FlyAtlas2_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0003498",
+      "measurement": "Published genomic coverage"
+    },
+    "lai_small_rna": {
+      "directory": "Lai_small_RNA-Seq",
+      "units": "Per-nucleotide reads per million, with multi-mapping reads weighted across sites",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/Lai_small_RNA-Seq/Lai_small_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0000789",
+      "measurement": "Published genomic coverage"
+    },
+    "knoblich": {
+      "directory": "knoblich_l3_cns",
+      "units": "Published strand-specific RNA-seq coverage",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/knoblich_l3_cns/r6_liftedover_Knoblich_fixed.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0000505",
+      "measurement": "Published genomic coverage"
+    },
+    "oliver_100": {
+      "directory": "NCBI_aggregate_linear/100",
+      "units": "Continuous strand-specific aggregate RNA-seq coverage in the archive",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/Oliver_aggregated_RNA-Seq/Oliver_aggregated_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0003484",
+      "measurement": "Published genomic coverage",
+      "display_cutoff": 100,
+      "display_conversion": "For a WIG change at p with value v, the FlyBase display value at p+1 is min(50, floor(50*v/cutoff))."
+    },
+    "oliver_1000": {
+      "directory": "NCBI_aggregate_linear/1000",
+      "units": "Continuous strand-specific aggregate RNA-seq coverage in the archive",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/Oliver_aggregated_RNA-Seq/Oliver_aggregated_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0003484",
+      "measurement": "Published genomic coverage",
+      "display_cutoff": 1000,
+      "display_conversion": "For a WIG change at p with value v, the FlyBase display value at p+1 is min(50, floor(50*v/cutoff))."
+    },
+    "oliver_10000": {
+      "directory": "NCBI_aggregate_linear/10000",
+      "units": "Continuous strand-specific aggregate RNA-seq coverage in the archive",
+      "archive_url": "https://s3ftp.flybase.org/flybase/associated_files/RNA-seq/Oliver_aggregated_RNA-Seq/Oliver_aggregated_RNA-Seq.tar.gz",
+      "format": "tar.gz archive with one FlyBase change-point WIG per sample. Within a chromosome, a value applies through the base before the next change. Preserve fractional values and chromosome labels. A leading zero can initialize the series.",
+      "dataset_report": "FBlc0003484",
+      "measurement": "Published genomic coverage",
+      "display_cutoff": 10000,
+      "display_conversion": "For a WIG change at p with value v, the FlyBase display value at p+1 is min(50, floor(50*v/cutoff))."
+    },
+    "rampage_tss": {
+      "directory": "rampage_tss",
+      "units": "FlyBase linear RAMPAGE 5′-end signal (integer track units)",
+      "dataset_report": "FBlc0000537",
+      "dataset": "rampage_tss",
+      "measurement": "Per-base capped transcript 5′-end signal",
+      "coordinate_system": "MCP uses Dmel Release 6, 1-based inclusive genomic coordinates, one base to the right of the legacy viewer signal.",
+      "primary_source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE36212",
+      "primary_data": "GEO provides the primary dm3 stranded bigWigs."
+    },
+    "machibase_tss": {
+      "directory": "machibase_tss_cage",
+      "units": "FlyBase linear MachiBase CAGE 5′-end signal (integer track units)",
+      "dataset_report": "FBlc0000725",
+      "dataset": "machibase_tss",
+      "measurement": "Per-base capped transcript 5′-end signal",
+      "coordinate_system": "MCP uses Dmel Release 6, 1-based inclusive genomic coordinates, one base to the right of the legacy viewer signal.",
+      "primary_source": "https://www.ncbi.nlm.nih.gov/bioproject/PRJNA79391",
+      "primary_data": "The primary study provides raw CAGE sequencing reads."
+    }
+  },
+  "tracks": {
+    "topoview_Lai_clones_1": {
+      "source": "lai_small_rna",
+      "label": "Lai small RNA-seq — Schneider and embryonic-derived",
+      "samples": {
+        "S2_perfect_pos": "wig/S2_perfect_pos.bw.bed.wig",
+        "S2-DRSC_perfect_pos": "wig/S2-DRSC_perfect_pos.bw.bed.wig",
+        "S2-GMR_perfect_pos": "wig/S2-GMR_perfect_pos.bw.bed.wig",
+        "S2R+_perfect_pos": "wig/S2R+_perfect_pos.bw.bed.wig",
+        "Sg4_perfect_pos": "wig/Sg4_perfect_pos.bw.bed.wig",
+        "1182-4H_perfect_pos": "wig/1182-4H_perfect_pos.bw.bed.wig",
+        "G2_perfect_pos": "wig/G2_perfect_pos.bw.bed.wig",
+        "GM2_perfect_pos": "wig/GM2_perfect_pos.bw.bed.wig",
+        "Kc_perfect_pos": "wig/Kc_perfect_pos.bw.bed.wig",
+        "Kc167_perfect_pos": "wig/Kc167_perfect_pos.bw.bed.wig",
+        "S1_perfect_pos": "wig/S1_perfect_pos.bw.bed.wig",
+        "S3_perfect_pos": "wig/S3_perfect_pos.bw.bed.wig",
+        "S2_perfect_neg": "wig/S2_perfect_neg.bw.bed.wig",
+        "S2-DRSC_perfect_neg": "wig/S2-DRSC_perfect_neg.bw.bed.wig",
+        "S2-GMR_perfect_neg": "wig/S2-GMR_perfect_neg.bw.bed.wig",
+        "S2R+_perfect_neg": "wig/S2R+_perfect_neg.bw.bed.wig",
+        "Sg4_perfect_neg": "wig/Sg4_perfect_neg.bw.bed.wig",
+        "1182-4H_perfect_neg": "wig/1182-4H_perfect_neg.bw.bed.wig",
+        "G2_perfect_neg": "wig/G2_perfect_neg.bw.bed.wig",
+        "GM2_perfect_neg": "wig/GM2_perfect_neg.bw.bed.wig",
+        "Kc_perfect_neg": "wig/Kc_perfect_neg.bw.bed.wig",
+        "Kc167_perfect_neg": "wig/Kc167_perfect_neg.bw.bed.wig",
+        "S1_perfect_neg": "wig/S1_perfect_neg.bw.bed.wig",
+        "S3_perfect_neg": "wig/S3_perfect_neg.bw.bed.wig"
+      },
+      "dataset_report": "FBlc0000791"
+    },
+    "topoview_Lai_clones_2": {
+      "source": "lai_small_rna",
+      "label": "Lai small RNA-seq — Imaginal disc-derived",
+      "samples": {
+        "CME-L1_perfect_pos": "wig/CME-L1_perfect_pos.bw.bed.wig",
+        "CME-W1-Cl.8+_perfect_pos": "wig/CME-W1-Cl.8+_perfect_pos.bw.bed.wig",
+        "ML-DmD8_perfect_pos": "wig/ML-DmD8_perfect_pos.bw.bed.wig",
+        "ML-DmD9_perfect_pos": "wig/ML-DmD9_perfect_pos.bw.bed.wig",
+        "ML-DmD16-c3_perfect_pos": "wig/ML-DmD16-c3_perfect_pos.bw.bed.wig",
+        "ML-DmD21_perfect_pos": "wig/ML-DmD21_perfect_pos.bw.bed.wig",
+        "ML-DmD32_perfect_pos": "wig/ML-DmD32_perfect_pos.bw.bed.wig",
+        "ML-DmD20-c5_perfect_pos": "wig/ML-DmD20-c5_perfect_pos.bw.bed.wig",
+        "CME-L1_perfect_neg": "wig/CME-L1_perfect_neg.bw.bed.wig",
+        "CME-W1-Cl.8+_perfect_neg": "wig/CME-W1-Cl.8+_perfect_neg.bw.bed.wig",
+        "ML-DmD8_perfect_neg": "wig/ML-DmD8_perfect_neg.bw.bed.wig",
+        "ML-DmD9_perfect_neg": "wig/ML-DmD9_perfect_neg.bw.bed.wig",
+        "ML-DmD16-c3_perfect_neg": "wig/ML-DmD16-c3_perfect_neg.bw.bed.wig",
+        "ML-DmD21_perfect_neg": "wig/ML-DmD21_perfect_neg.bw.bed.wig",
+        "ML-DmD32_perfect_neg": "wig/ML-DmD32_perfect_neg.bw.bed.wig",
+        "ML-DmD20-c5_perfect_neg": "wig/ML-DmD20-c5_perfect_neg.bw.bed.wig"
+      },
+      "dataset_report": "FBlc0000791"
+    },
+    "topoview_Lai_clones_3": {
+      "source": "lai_small_rna",
+      "label": "Lai small RNA-seq — CNS-, ovary- and blood-derived",
+      "samples": {
+        "ML-DmBG1-c1_perfect_pos": "wig/ML-DmBG1-c1_perfect_pos.bw.bed.wig",
+        "ML-DmBG3-c2_perfect_pos": "wig/ML-DmBG3-c2_perfect_pos.bw.bed.wig",
+        "mbn2_perfect_pos": "wig/mbn2_perfect_pos.bw.bed.wig",
+        "OSS_perfect_pos": "wig/OSS_perfect_pos.bw.bed.wig",
+        "OSC_perfect_pos": "wig/OSC_perfect_pos.bw.bed.wig",
+        "fGS_OSS_perfect_pos": "wig/fGS_OSS_perfect_pos.bw.bed.wig",
+        "ML-DmBG1-c1_perfect_neg": "wig/ML-DmBG1-c1_perfect_neg.bw.bed.wig",
+        "ML-DmBG3-c2_perfect_neg": "wig/ML-DmBG3-c2_perfect_neg.bw.bed.wig",
+        "mbn2_perfect_neg": "wig/mbn2_perfect_neg.bw.bed.wig",
+        "OSS_perfect_neg": "wig/OSS_perfect_neg.bw.bed.wig",
+        "OSC_perfect_neg": "wig/OSC_perfect_neg.bw.bed.wig",
+        "fGS_OSS_perfect_neg": "wig/fGS_OSS_perfect_neg.bw.bed.wig"
+      },
+      "dataset_report": "FBlc0000791"
+    },
+    "topoview_Lai_devstages": {
+      "source": "lai_small_rna",
+      "label": "Lai small RNA-seq — Developmental stages",
+      "samples": {
+        "embryonic_stage_1-2_0-1hr_perfect_pos": "wig/embryonic_stage_1-2_(0-1hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_1-4_0-2hr_perfect_pos": "wig/embryonic_stage_1-4_(0-2hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_4-11_2-6hr_perfect_pos": "wig/embryonic_stage_4-11_(2-6hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_11-13_6-10hr_perfect_pos": "wig/embryonic_stage_11-13_(6-10hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_4-17_2-18hr_perfect_pos": "wig/embryonic_stage_4-17_(2-18hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_15-17_12-24hr_perfect_pos": "wig/embryonic_stage_15-17_(12-24hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_16-17_14-24hr_perfect_pos": "wig/embryonic_stage_16-17_(14-24hr)_perfect_pos.bw.bed.wig",
+        "embryonic_stage_mixed_stage_perfect_pos": "wig/embryonic_stage_(mixed_stage)_perfect_pos.bw.bed.wig",
+        "larva_perfect_pos": "wig/larva_perfect_pos.bw.bed.wig",
+        "pupa_perfect_pos": "wig/pupa_perfect_pos.bw.bed.wig",
+        "adult_body_mixed_sex_perfect_pos": "wig/adult_body_(mixed_sex)_perfect_pos.bw.bed.wig",
+        "adult_male_body_perfect_pos": "wig/adult_male_body_perfect_pos.bw.bed.wig",
+        "adult_female_body_perfect_pos": "wig/adult_female_body_perfect_pos.bw.bed.wig",
+        "embryonic_stage_1-2_0-1hr_perfect_neg": "wig/embryonic_stage_1-2_(0-1hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_1-4_0-2hr_perfect_neg": "wig/embryonic_stage_1-4_(0-2hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_4-11_2-6hr_perfect_neg": "wig/embryonic_stage_4-11_(2-6hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_11-13_6-10hr_perfect_neg": "wig/embryonic_stage_11-13_(6-10hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_4-17_2-18hr_perfect_neg": "wig/embryonic_stage_4-17_(2-18hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_15-17_12-24hr_perfect_neg": "wig/embryonic_stage_15-17_(12-24hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_16-17_14-24hr_perfect_neg": "wig/embryonic_stage_16-17_(14-24hr)_perfect_neg.bw.bed.wig",
+        "embryonic_stage_mixed_stage_perfect_neg": "wig/embryonic_stage_(mixed_stage)_perfect_neg.bw.bed.wig",
+        "larva_perfect_neg": "wig/larva_perfect_neg.bw.bed.wig",
+        "pupa_perfect_neg": "wig/pupa_perfect_neg.bw.bed.wig",
+        "adult_body_mixed_sex_perfect_neg": "wig/adult_body_(mixed_sex)_perfect_neg.bw.bed.wig",
+        "adult_male_body_perfect_neg": "wig/adult_male_body_perfect_neg.bw.bed.wig",
+        "adult_female_body_perfect_neg": "wig/adult_female_body_perfect_neg.bw.bed.wig"
+      },
+      "dataset_report": "FBlc0000789"
+    },
+    "topoview_Lai_tissues": {
+      "source": "lai_small_rna",
+      "label": "Lai small RNA-seq — Tissues",
+      "samples": {
+        "imaginal_disc_larva_perfect_pos": "wig/imaginal_disc_larva_perfect_pos.bw.bed.wig",
+        "head_adult_perfect_pos": "wig/head_adult_perfect_pos.bw.bed.wig",
+        "follicle_cells_adult_female_perfect_pos": "wig/follicle_cells_adult_female_perfect_pos.bw.bed.wig",
+        "ovary_adult_female_perfect_pos": "wig/ovary_adult_female_perfect_pos.bw.bed.wig",
+        "testis_adult_male_perfect_pos": "wig/testis_adult_male_perfect_pos.bw.bed.wig",
+        "imaginal_disc_larva_perfect_neg": "wig/imaginal_disc_larva_perfect_neg.bw.bed.wig",
+        "head_adult_perfect_neg": "wig/head_adult_perfect_neg.bw.bed.wig",
+        "follicle_cells_adult_female_perfect_neg": "wig/follicle_cells_adult_female_perfect_neg.bw.bed.wig",
+        "ovary_adult_female_perfect_neg": "wig/ovary_adult_female_perfect_neg.bw.bed.wig",
+        "testis_adult_male_perfect_neg": "wig/testis_adult_male_perfect_neg.bw.bed.wig"
+      },
+      "dataset_report": "FBlc0000790"
+    },
+    "topoview_NCBI_aggregate_100": {
+      "source": "oliver_100",
+      "label": "Aggregated RNA-Seq, cutoff 100",
+      "samples": {
+        "NCBI_aggregate_plus": "Oliver_aggregated_RNA-Seq_plus.wig",
+        "NCBI_aggregate_minus": "Oliver_aggregated_RNA-Seq_minus.wig"
+      }
+    },
+    "topoview_NCBI_aggregate_1000": {
+      "source": "oliver_1000",
+      "label": "Aggregated RNA-Seq, cutoff 1,000",
+      "samples": {
+        "NCBI_aggregate_plus": "Oliver_aggregated_RNA-Seq_plus.wig",
+        "NCBI_aggregate_minus": "Oliver_aggregated_RNA-Seq_minus.wig"
+      }
+    },
+    "topoview_NCBI_aggregate_10000": {
+      "source": "oliver_10000",
+      "label": "Aggregated RNA-Seq, cutoff 10,000",
+      "samples": {
+        "NCBI_aggregate_plus": "Oliver_aggregated_RNA-Seq_plus.wig",
+        "NCBI_aggregate_minus": "Oliver_aggregated_RNA-Seq_minus.wig"
+      }
+    },
+    "topoview_flyatlas2_digestive_system": {
+      "source": "flyatlas2_rna",
+      "label": "FlyAtlas2 RNA-seq — Digestive system",
+      "samples": {
+        "Adult_Female_Crop": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Crop.wig",
+        "Adult_Male_Crop": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Crop.wig",
+        "L3_Midgut": "RNA-Seq_Profile_FlyAtlas2_L3_Midgut.wig",
+        "Adult_Female_Midgut": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Midgut.wig",
+        "Adult_Male_Midgut": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Midgut.wig",
+        "L3_Hindgut": "RNA-Seq_Profile_FlyAtlas2_L3_Hindgut.wig",
+        "Adult_Female_Hindgut": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Hindgut.wig",
+        "Adult_Male_Hindgut": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Hindgut.wig",
+        "Adult_Female_RectalPad": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_RectalPad.wig",
+        "Adult_Male_RectalPad": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_RectalPad.wig",
+        "L3_SalivaryGland": "RNA-Seq_Profile_FlyAtlas2_L3_SalivaryGland.wig",
+        "Adult_Female_SalivaryGland": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_SalivaryGland.wig",
+        "Adult_Male_SalivaryGland": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_SalivaryGland.wig"
+      }
+    },
+    "topoview_flyatlas2_nervous_system": {
+      "source": "flyatlas2_rna",
+      "label": "FlyAtlas2 RNA-seq — Nervous system",
+      "samples": {
+        "L3_CNS": "RNA-Seq_Profile_FlyAtlas2_L3_CNS.wig",
+        "Adult_Female_Brain": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Brain.wig",
+        "Adult_Male_Brain": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Brain.wig",
+        "Adult_Female_Head": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Head.wig",
+        "Adult_Male_Head": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Head.wig",
+        "Adult_Female_Eye": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Eye.wig",
+        "Adult_Male_Eye": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Eye.wig",
+        "Adult_Female_ThoracicoAbdominalGanglion": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_ThoracicoAbdominalGanglion.wig",
+        "Adult_Male_ThoracicoAbdominalGanglion": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_ThoracicoAbdominalGanglion.wig"
+      }
+    },
+    "topoview_flyatlas2_other_systems": {
+      "source": "flyatlas2_rna",
+      "label": "FlyAtlas2 RNA-seq — Other systems and whole organism",
+      "samples": {
+        "L3_Trachea": "RNA-Seq_Profile_FlyAtlas2_L3_Trachea.wig",
+        "L3_FatBody": "RNA-Seq_Profile_FlyAtlas2_L3_FatBody.wig",
+        "Adult_Female_FatBody": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_FatBody.wig",
+        "Adult_Male_FatBody": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_FatBody.wig",
+        "Adult_Female_Heart": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Heart.wig",
+        "Adult_Male_Heart": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Heart.wig",
+        "L3_MalpighianTubule": "RNA-Seq_Profile_FlyAtlas2_L3_MalpighianTubule.wig",
+        "Adult_Female_MalpighianTubule": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_MalpighianTubule.wig",
+        "Adult_Male_MalpighianTubule": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_MalpighianTubule.wig",
+        "L3_Carcass": "RNA-Seq_Profile_FlyAtlas2_L3_Carcass.wig",
+        "Adult_Female_Carcass": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Carcass.wig",
+        "Adult_Male_Carcass": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Carcass.wig",
+        "L3_Whole": "RNA-Seq_Profile_FlyAtlas2_L3_Whole.wig",
+        "Adult_Female_Whole": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Whole.wig",
+        "Adult_Male_Whole": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Whole.wig"
+      }
+    },
+    "topoview_flyatlas2_reproductive_system": {
+      "source": "flyatlas2_rna",
+      "label": "FlyAtlas2 RNA-seq — Reproductive system",
+      "samples": {
+        "Adult_Female_Ovary": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Ovary.wig",
+        "Adult_Female_Virgin_Spermathecum": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Virgin_Spermathecum.wig",
+        "Adult_Female_Mated_Spermathecum": "RNA-Seq_Profile_FlyAtlas2_Adult_Female_Mated_Spermathecum.wig",
+        "Adult_Male_Testis": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_Testis.wig",
+        "Adult_Male_AccessoryGland": "RNA-Seq_Profile_FlyAtlas2_Adult_Male_AccessoryGland.wig"
+      }
+    },
+    "topoview_flyatlas2_small_digestive_system": {
+      "source": "flyatlas2_mirna",
+      "label": "FlyAtlas2 microRNA-seq — Digestive system",
+      "samples": {
+        "Adult_Female_Crop": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Crop.wig",
+        "Adult_Male_Crop": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Crop.wig",
+        "L3_Midgut": "microRNA-Seq_Profile_FlyAtlas2_L3_Midgut.wig",
+        "Adult_Female_Midgut": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Midgut.wig",
+        "Adult_Male_Midgut": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Midgut.wig",
+        "L3_Hindgut": "microRNA-Seq_Profile_FlyAtlas2_L3_Hindgut.wig",
+        "Adult_Female_Hindgut": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Hindgut.wig",
+        "Adult_Male_Hindgut": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Hindgut.wig",
+        "Adult_Female_RectalPad": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_RectalPad.wig",
+        "Adult_Male_RectalPad": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_RectalPad.wig",
+        "L3_SalivaryGland": "microRNA-Seq_Profile_FlyAtlas2_L3_SalivaryGland.wig",
+        "Adult_Female_SalivaryGland": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_SalivaryGland.wig",
+        "Adult_Male_SalivaryGland": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_SalivaryGland.wig"
+      }
+    },
+    "topoview_flyatlas2_small_nervous_system": {
+      "source": "flyatlas2_mirna",
+      "label": "FlyAtlas2 microRNA-seq — Nervous system",
+      "samples": {
+        "L3_CNS": "microRNA-Seq_Profile_FlyAtlas2_L3_CNS.wig",
+        "Adult_Female_Brain": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Brain.wig",
+        "Adult_Male_Brain": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Brain.wig",
+        "Adult_Female_Head": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Head.wig",
+        "Adult_Male_Head": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Head.wig",
+        "Adult_Female_Eye": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Eye.wig",
+        "Adult_Male_Eye": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Eye.wig",
+        "Adult_Female_ThoracicoAbdominalGanglion": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_ThoracicoAbdominalGanglion.wig",
+        "Adult_Male_ThoracicoAbdominalGanglion": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_ThoracicoAbdominalGanglion.wig"
+      }
+    },
+    "topoview_flyatlas2_small_other_systems": {
+      "source": "flyatlas2_mirna",
+      "label": "FlyAtlas2 microRNA-seq — Other systems and whole organism",
+      "samples": {
+        "L3_Trachea": "microRNA-Seq_Profile_FlyAtlas2_L3_Trachea.wig",
+        "L3_FatBody": "microRNA-Seq_Profile_FlyAtlas2_L3_FatBody.wig",
+        "Adult_Female_FatBody": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_FatBody.wig",
+        "Adult_Male_FatBody": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_FatBody.wig",
+        "Adult_Female_Heart": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Heart.wig",
+        "Adult_Male_Heart": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Heart.wig",
+        "L3_MalpighianTubule": "microRNA-Seq_Profile_FlyAtlas2_L3_MalpighianTubule.wig",
+        "Adult_Female_MalpighianTubule": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_MalpighianTubule.wig",
+        "Adult_Male_MalpighianTubule": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_MalpighianTubule.wig",
+        "L3_Carcass": "microRNA-Seq_Profile_FlyAtlas2_L3_Carcass.wig",
+        "Adult_Female_Carcass": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Carcass.wig",
+        "Adult_Male_Carcass": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Carcass.wig",
+        "L3_Whole": "microRNA-Seq_Profile_FlyAtlas2_L3_Whole.wig",
+        "Adult_Female_Whole": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Whole.wig",
+        "Adult_Male_Whole": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Whole.wig"
+      }
+    },
+    "topoview_flyatlas2_small_reproductive_system": {
+      "source": "flyatlas2_mirna",
+      "label": "FlyAtlas2 microRNA-seq — Reproductive system",
+      "samples": {
+        "Adult_Female_Ovary": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Ovary.wig",
+        "Adult_Female_Virgin_Spermathecum": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Virgin_Spermathecum.wig",
+        "Adult_Female_Mated_Spermathecum": "microRNA-Seq_Profile_FlyAtlas2_Adult_Female_Mated_Spermathecum.wig",
+        "Adult_Male_Testis": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_Testis.wig",
+        "Adult_Male_AccessoryGland": "microRNA-Seq_Profile_FlyAtlas2_Adult_Male_AccessoryGland.wig"
+      }
+    },
+    "topoview_machibase_tss_cage": {
+      "source": "machibase_tss",
+      "label": "TSS (MachiBase, stranded RNA-Seq)",
+      "samples": {
+        "embryo_plus": "embryo_plus",
+        "larva_plus": "larva_plus",
+        "youngMale_plus": "youngMale_plus",
+        "oldMale_plus": "oldMale_plus",
+        "youngFemale_plus": "youngFemale_plus",
+        "oldFemale_plus": "oldFemale_plus",
+        "s2_plus": "s2_plus",
+        "embryo_minus": "embryo_minus",
+        "larva_minus": "larva_minus",
+        "youngMale_minus": "youngMale_minus",
+        "oldMale_minus": "oldMale_minus",
+        "youngFemale_minus": "youngFemale_minus",
+        "oldFemale_minus": "oldFemale_minus",
+        "s2_minus": "s2_minus"
+      }
+    },
+    "topoview_nb_stranded1": {
+      "source": "knoblich",
+      "label": "L3 CNS neuroblast",
+      "samples": {
+        "nb.merge.plus": "nb.merge.plus.wig",
+        "nb.merge.minus": "nb.merge.minus.wig"
+      },
+      "dataset_report": "FBlc0000505"
+    },
+    "topoview_neuron_stranded1": {
+      "source": "knoblich",
+      "label": "L3 CNS neuron",
+      "samples": {
+        "neuron.merge.plus": "neuron.merge.plus.wig",
+        "neuron.merge.minus": "neuron.merge.minus.wig"
+      },
+      "dataset_report": "FBlc0000506"
+    },
+    "topoview_rampage_tss_stranded1": {
+      "source": "rampage_tss",
+      "label": "TSS (RAMPAGE, early embryo 0-12hr, stranded RNA-Seq)",
+      "samples": {
+        "GSM883763_Dmel01_E01h_+": "GSM883763_Dmel01_E01h_+",
+        "GSM883764_Dmel02_E02h_+": "GSM883764_Dmel02_E02h_+",
+        "GSM883765_Dmel03_E03h_+": "GSM883765_Dmel03_E03h_+",
+        "GSM883766_Dmel04_E04h_+": "GSM883766_Dmel04_E04h_+",
+        "GSM883767_Dmel05_E05h_+": "GSM883767_Dmel05_E05h_+",
+        "GSM883768_Dmel06_E06h_+": "GSM883768_Dmel06_E06h_+",
+        "GSM883769_Dmel07_E07h_+": "GSM883769_Dmel07_E07h_+",
+        "GSM883770_Dmel08_E08h_+": "GSM883770_Dmel08_E08h_+",
+        "GSM883771_Dmel09_E09h_+": "GSM883771_Dmel09_E09h_+",
+        "GSM883772_Dmel10_E10h_+": "GSM883772_Dmel10_E10h_+",
+        "GSM883773_Dmel11_E11h_+": "GSM883773_Dmel11_E11h_+",
+        "GSM883774_Dmel12_E12h_+": "GSM883774_Dmel12_E12h_+",
+        "GSM883763_Dmel01_E01h_-": "GSM883763_Dmel01_E01h_-",
+        "GSM883764_Dmel02_E02h_-": "GSM883764_Dmel02_E02h_-",
+        "GSM883765_Dmel03_E03h_-": "GSM883765_Dmel03_E03h_-",
+        "GSM883766_Dmel04_E04h_-": "GSM883766_Dmel04_E04h_-",
+        "GSM883767_Dmel05_E05h_-": "GSM883767_Dmel05_E05h_-",
+        "GSM883768_Dmel06_E06h_-": "GSM883768_Dmel06_E06h_-",
+        "GSM883769_Dmel07_E07h_-": "GSM883769_Dmel07_E07h_-",
+        "GSM883770_Dmel08_E08h_-": "GSM883770_Dmel08_E08h_-",
+        "GSM883771_Dmel09_E09h_-": "GSM883771_Dmel09_E09h_-",
+        "GSM883772_Dmel10_E10h_-": "GSM883772_Dmel10_E10h_-",
+        "GSM883773_Dmel11_E11h_-": "GSM883773_Dmel11_E11h_-",
+        "GSM883774_Dmel12_E12h_-": "GSM883774_Dmel12_E12h_-"
+      }
+    },
+    "topoview_rampage_tss_stranded2": {
+      "source": "rampage_tss",
+      "label": "TSS (RAMPAGE, late embryo 13-24hr, stranded RNA-Seq)",
+      "samples": {
+        "GSM883775_Dmel13_E13h_+": "GSM883775_Dmel13_E13h_+",
+        "GSM883776_Dmel14_E14h_+": "GSM883776_Dmel14_E14h_+",
+        "GSM883777_Dmel15_E15h_+": "GSM883777_Dmel15_E15h_+",
+        "GSM883778_Dmel16_E16h_+": "GSM883778_Dmel16_E16h_+",
+        "GSM883779_Dmel17_E17h_+": "GSM883779_Dmel17_E17h_+",
+        "GSM883780_Dmel18_E18h_+": "GSM883780_Dmel18_E18h_+",
+        "GSM883781_Dmel19_E19h_+": "GSM883781_Dmel19_E19h_+",
+        "GSM883782_Dmel20_E20h_+": "GSM883782_Dmel20_E20h_+",
+        "GSM883783_Dmel21_E21h_+": "GSM883783_Dmel21_E21h_+",
+        "GSM883784_Dmel22_E22h_+": "GSM883784_Dmel22_E22h_+",
+        "GSM883785_Dmel23_E23h_+": "GSM883785_Dmel23_E23h_+",
+        "GSM883786_Dmel24_E24h_+": "GSM883786_Dmel24_E24h_+",
+        "GSM883775_Dmel13_E13h_-": "GSM883775_Dmel13_E13h_-",
+        "GSM883776_Dmel14_E14h_-": "GSM883776_Dmel14_E14h_-",
+        "GSM883777_Dmel15_E15h_-": "GSM883777_Dmel15_E15h_-",
+        "GSM883778_Dmel16_E16h_-": "GSM883778_Dmel16_E16h_-",
+        "GSM883779_Dmel17_E17h_-": "GSM883779_Dmel17_E17h_-",
+        "GSM883780_Dmel18_E18h_-": "GSM883780_Dmel18_E18h_-",
+        "GSM883781_Dmel19_E19h_-": "GSM883781_Dmel19_E19h_-",
+        "GSM883782_Dmel20_E20h_-": "GSM883782_Dmel20_E20h_-",
+        "GSM883783_Dmel21_E21h_-": "GSM883783_Dmel21_E21h_-",
+        "GSM883784_Dmel22_E22h_-": "GSM883784_Dmel22_E22h_-",
+        "GSM883785_Dmel23_E23h_-": "GSM883785_Dmel23_E23h_-",
+        "GSM883786_Dmel24_E24h_-": "GSM883786_Dmel24_E24h_-"
+      }
+    },
+    "topoview_rampage_tss_stranded5": {
+      "source": "rampage_tss",
+      "label": "TSS (RAMPAGE, larva/pupa/adult, stranded RNA-Seq)",
+      "samples": {
+        "GSM883787_Dmel25_L1_+": "GSM883787_Dmel25_L1_+",
+        "GSM883788_Dmel26_L2_+": "GSM883788_Dmel26_L2_+",
+        "GSM883789_Dmel27_L3_DG_+": "GSM883789_Dmel27_L3_DG_+",
+        "GSM883790_Dmel28_L3_LG_+": "GSM883790_Dmel28_L3_LG_+",
+        "GSM883791_Dmel29_L3_CG_+": "GSM883791_Dmel29_L3_CG_+",
+        "GSM883792_Dmel30_WPP+1d_+": "GSM883792_Dmel30_WPP+1d_+",
+        "GSM883793_Dmel31_WPP+2d_+": "GSM883793_Dmel31_WPP+2d_+",
+        "GSM883794_Dmel32_WPP+3d_+": "GSM883794_Dmel32_WPP+3d_+",
+        "GSM883795_Dmel33_WPP+4d_+": "GSM883795_Dmel33_WPP+4d_+",
+        "GSM883796_Dmel34_WPP+5d_+": "GSM883796_Dmel34_WPP+5d_+",
+        "GSM883797_Dmel35_AdM5d_+": "GSM883797_Dmel35_AdM5d_+",
+        "GSM883798_Dmel36_AdF5d_+": "GSM883798_Dmel36_AdF5d_+",
+        "GSM883787_Dmel25_L1_-": "GSM883787_Dmel25_L1_-",
+        "GSM883788_Dmel26_L2_-": "GSM883788_Dmel26_L2_-",
+        "GSM883789_Dmel27_L3_DG_-": "GSM883789_Dmel27_L3_DG_-",
+        "GSM883790_Dmel28_L3_LG_-": "GSM883790_Dmel28_L3_LG_-",
+        "GSM883791_Dmel29_L3_CG_-": "GSM883791_Dmel29_L3_CG_-",
+        "GSM883792_Dmel30_WPP+1d_-": "GSM883792_Dmel30_WPP+1d_-",
+        "GSM883793_Dmel31_WPP+2d_-": "GSM883793_Dmel31_WPP+2d_-",
+        "GSM883794_Dmel32_WPP+3d_-": "GSM883794_Dmel32_WPP+3d_-",
+        "GSM883795_Dmel33_WPP+4d_-": "GSM883795_Dmel33_WPP+4d_-",
+        "GSM883796_Dmel34_WPP+5d_-": "GSM883796_Dmel34_WPP+5d_-",
+        "GSM883797_Dmel35_AdM5d_-": "GSM883797_Dmel35_AdM5d_-",
+        "GSM883798_Dmel36_AdF5d_-": "GSM883798_Dmel36_AdF5d_-"
+      }
+    }
+  }
+}

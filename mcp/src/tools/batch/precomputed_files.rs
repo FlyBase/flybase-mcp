@@ -53,7 +53,7 @@ impl FlyBaseServer {
                 "gff": "gff/dmel-all-<annotation>.gff.gz",
                 "intron_fasta": "fasta/dmel-all-intron-<annotation>.fasta.gz",
                 "checksums": ["gff/md5sum.txt", "fasta/md5sum.txt"],
-                "examples": ["dmel_r6.10_FB2016_02/", "dmel_r6.69_FB2026_03/"],
+                "examples": ["dmel_r6.10_FB2016_02/", "dmel_r6.70_FB2026_04/"],
                 "selection": "Use the directory listed for the requested release. Its annotation version includes the r prefix. Individual FASTA headers can retain an older annotation version. Choose other sequence types from its fasta/ directory."
             }))
             .link("batch_download", "https://flybase.org/batchdownload".into())

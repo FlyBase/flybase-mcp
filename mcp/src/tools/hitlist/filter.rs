@@ -17,7 +17,7 @@ use std::{
 };
 
 pub(super) const TOOL: &str = "filter_hitlist";
-const CATALOG_RELEASE: &str = "FB2026_03";
+const CATALOG_RELEASE: &str = "FB2026_04";
 const SPECIES_LOOKUP: &str = "https://flybase.org/api/species/lookup/";
 const MAX_SELECTION: usize = 5000;
 const MAX_LOOKUP_BYTES: usize = 2 * 1024 * 1024;
@@ -498,7 +498,7 @@ mod tests {
             "result":[{"id":"GO:0008150"}, {"id":"FBgn0000001","abbreviation":"Dmel"}]
         }});
         assert!(parse_lookup(&envelope.to_string(), CATALOG_RELEASE, &ids).is_ok());
-        assert!(parse_lookup(&envelope.to_string(), "FB2026_04", &ids).is_err());
+        assert!(parse_lookup(&envelope.to_string(), "FB9999_01", &ids).is_err());
         envelope["resultset"]["result"][0]["id"] = json!("FBgn0000001");
         assert!(parse_lookup(&envelope.to_string(), CATALOG_RELEASE, &ids).is_err());
     }

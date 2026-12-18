@@ -53,11 +53,16 @@ pub(super) async fn run(server: &FlyBaseServer, p: MapParams) -> ToolResult<Call
         .field("source_species",json!(source)).field("target_species",json!(target))
         .field("coordinate_system",json!("1-based inclusive"))
         .field("provenance",json!("Both locations come from the same released Chado syntenic_region and location group. Relative orientation is null unless both location strands are known."));
-    // The coordinate inventories and annotation versions are verified specifically for this release.
+    // The coordinate inventories and annotation versions are verified specifically for these releases.
     if server.release == "FB2026_03" {
         envelope = envelope.field(
             "assemblies",
             json!({"Dmel":"Release 6 (annotation r6.69)","Dpse":"Release 3 (annotation r3.1)"}),
+        );
+    } else if server.release == "FB2026_04" {
+        envelope = envelope.field(
+            "assemblies",
+            json!({"Dmel":"Release 6 (annotation r6.70)","Dpse":"Release 3 (annotation r3.1)"}),
         );
     }
     if p.list_options.unwrap_or(false) {

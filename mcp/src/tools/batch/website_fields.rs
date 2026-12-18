@@ -16,7 +16,7 @@ use std::{
 };
 
 const SOURCE: &str = "https://flybase.org/cgi-bin/fbidbatch.pl";
-const RELEASE: &str = "FB2026_03";
+const RELEASE: &str = "FB2026_04";
 const UPSTREAM_BYTES: usize = 8 * 1024 * 1024;
 const FRAGMENT_BYTES: usize = 32 * 1024;
 const MAX_ROWS: usize = 100;
@@ -545,10 +545,12 @@ mod tests {
 
     #[test]
     fn website_rows_are_aligned_by_column_and_submitted_position() {
-        let body = "#SUBMITTED ID\tFBID_KEY\tAUTHORS\tDOI\nFBrf0066905\tFBrf0066905\tLindsley <newline> Zimm\t-\nFBrf9999999\t\nFBrf0066905\tFBrf0066905\tLindsley <newline> Zimm\t-\n<footer><strong id=\"release\">version FB2026_03, released September 17</strong>";
+        let body = format!(
+            "#SUBMITTED ID\tFBID_KEY\tAUTHORS\tDOI\nFBrf0066905\tFBrf0066905\tLindsley <newline> Zimm\t-\nFBrf9999999\t\nFBrf0066905\tFBrf0066905\tLindsley <newline> Zimm\t-\n<footer><strong id=\"release\">version {RELEASE}, released December 17</strong>"
+        );
         let ids = ["FBrf0066905", "FBrf9999999", "FBrf0066905"].map(str::to_owned);
         let fields = ["DOI", "AUTHORS"].map(str::to_owned);
-        let rows = parse(body, &ids, &fields, RELEASE).unwrap();
+        let rows = parse(&body, &ids, &fields, RELEASE).unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].cells, ["-", "Lindsley <newline> Zimm"]);
         assert_eq!(rows[1].id, None);
@@ -572,15 +574,7 @@ mod tests {
             )
             .is_err()
         );
-        assert!(
-            parse(
-                &body.replace("FB2026_03", "FB2025_01"),
-                &ids,
-                &fields,
-                RELEASE
-            )
-            .is_err()
-        );
+        assert!(parse(&body.replace(RELEASE, "FB9999_01"), &ids, &fields, RELEASE).is_err());
         assert!(
             parse(
                 &body.replace("<footer>", "unconsumed row\n<footer>"),

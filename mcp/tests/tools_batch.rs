@@ -366,7 +366,7 @@ async fn website_field_arguments_are_scoped_to_the_website_mode() {
 #[tokio::test]
 async fn website_construct_aliases_validate_mixed_ids_before_export() {
     let mut cfg = support::test_config();
-    cfg.release = "FB2026_03".to_owned();
+    cfg.release = "FB2026_04".to_owned();
     let base = support::server::start(cfg);
     let c = support::server::client_at(&base).await;
     for class in ["FBmc", "FBms"] {

@@ -301,7 +301,7 @@ unprivileged `flybase` user (uid 10001). The image exposes 7200 and its `HEALTHC
 
    ```bash
    docker run --rm \
-     -e FLYBASE_MCP_PUBLIC_URL=https://mcp.flybase.org -e FLYBASE_RELEASE=FB2026_03 \
+     -e FLYBASE_MCP_PUBLIC_URL=https://mcp.flybase.org -e FLYBASE_RELEASE=FB2026_04 \
      -e CHADO_URL='postgres://<owner>:<secret>@chado-mcp:5432/flybase' \
      flybase-mcp migrate
    ```

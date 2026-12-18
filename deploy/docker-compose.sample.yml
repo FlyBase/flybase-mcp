@@ -4,7 +4,7 @@ services:
     build: ../mcp
     environment:
       FLYBASE_MCP_PUBLIC_URL: https://mcp.example.org
-      FLYBASE_RELEASE: FB2026_03
+      FLYBASE_RELEASE: FB2026_04
       CHADO_URL: postgres://flybase_mcp:${CHADO_PASSWORD}@chado-mcp:5432/flybase
       CHADO_POOL_SIZE: "32"
     ports: ["127.0.0.1:7200:7200"]

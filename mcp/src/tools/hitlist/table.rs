@@ -20,7 +20,7 @@ use std::{
 };
 
 const TOOL: &str = "hitlist_table";
-const CATALOG_RELEASE: &str = "FB2026_03";
+const CATALOG_RELEASE: &str = "FB2026_04";
 const FETCH: &str = "https://flybase.org/api/hitlist/fetch/";
 const SORT: &str = "https://flybase.org/api/hitlist/sort/";
 const UPSTREAM_BYTES: usize = 8 * 1024 * 1024;
@@ -535,12 +535,11 @@ mod tests {
 
     #[test]
     fn current_release_and_native_cells_are_required() {
-        let response = r#"{"resultset":{
-          "api_version":"1.0","data_provider":"FlyBase","data_version":"FB2026_03",
-          "result":[{"id":"FBgn0004647","symbol":"N","location":"","num_stocks":172,"extra":[{"secret":false}]}]
-        }}"#;
-        assert!(parse_result::<Map<String, Value>>(TOOL, response, "FB2026_04").is_err());
-        let data = parse_result(TOOL, response, CATALOG_RELEASE).unwrap();
+        let response = format!(
+            r#"{{"resultset":{{"api_version":"1.0","data_provider":"FlyBase","data_version":"{CATALOG_RELEASE}","result":[{{"id":"FBgn0004647","symbol":"N","location":"","num_stocks":172,"extra":[{{"secret":false}}]}}]}}}}"#
+        );
+        assert!(parse_result::<Map<String, Value>>(TOOL, &response, "FB9999_01").is_err());
+        let data = parse_result(TOOL, &response, CATALOG_RELEASE).unwrap();
         let chosen = vec!["FBgn0004647".into(), "FBgn9999999".into()];
         let data =
             project_rows(TOOL, data, &chosen, &["location", "num_stocks", "cytology"]).unwrap();

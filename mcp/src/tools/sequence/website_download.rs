@@ -18,7 +18,7 @@ use std::{
 
 const MAX_IDS: usize = 8;
 const MAX_WEBSITE_BODY: usize = 2 * 1024 * 1024;
-const CATALOG_RELEASE: &str = "FB2026_03";
+const CATALOG_RELEASE: &str = "FB2026_04";
 
 #[derive(Deserialize)]
 struct Download {
@@ -432,7 +432,7 @@ mod tests {
             fasta,
             format!(">FBSF0000592497 β reporter; on 2L\n{}\nC\n", "A".repeat(60))
         );
-        assert!(parse_download(&payload.to_string(), "FB2026_04", &url).is_err());
+        assert!(parse_download(&payload.to_string(), "FB9999_01", &url).is_err());
         assert!(
             parse_download(
                 &payload.to_string(),
